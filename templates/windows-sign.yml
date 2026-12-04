@@ -1,0 +1,63 @@
+# Claude へ：使う前に kajisho5/runway の docs/playbook.md「8. Mac アプリ・Windows アプリ」を読むこと。
+# アプリ側リポに .github/workflows/windows-sign.yml として置く雛形（Windows の exe / msi を SignPath で署名して配る）。
+# SignPath Foundation（無料）は OSS 専用。対象の条件と、リポに置く「Code signing policy」は playbook を参照。
+name: windows-sign
+
+on:
+  workflow_dispatch:      # GitHub の Actions タブ／iPhone の GitHub アプリから手動実行
+  release:
+    types: [published]    # GitHub でリリースを公開したら、署名してそのリリースに載せる
+
+permissions:
+  contents: read
+
+jobs:
+  # 1. ビルド（必ずこのリポの中で、GitHub のランナーで動かす。SignPath がリポ・ブランチ・コミットを照合する）
+  build:
+    runs-on: windows-latest
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v6
+
+      # --- 例1: Tauri のアプリ ---
+      - uses: actions/setup-node@v6
+        with: { node-version: "22" }
+      - uses: dtolnay/rust-toolchain@stable
+      - run: npm ci
+      - run: npx tauri build
+      - name: 未署名のファイルを上げる
+        id: upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned
+          path: |
+            src-tauri/target/release/*.exe
+            src-tauri/target/release/bundle/nsis/*.exe
+            src-tauri/target/release/bundle/msi/*.msi
+          if-no-files-found: error
+
+      # --- 例2: ただの exe（CMake など）なら、上の Tauri の手順を消してこうする ---
+      # - run: cmake -B build -A x64 && cmake --build build --config Release
+      # - id: upload
+      #   uses: actions/upload-artifact@v7
+      #   with:
+      #     name: unsigned
+      #     path: build/Release/*.exe
+      #     if-no-files-found: error
+
+  # 2. 署名（runway の共通ワークフロー）。SignPath の画面で「承認」を押すまで待つ
+  sign:
+    needs: build
+    permissions:
+      actions: read      # SignPath が artifact とビルドの記録を読むため
+      contents: write    # リリースに署名済みファイルを載せるため
+    uses: kajisho5/runway/.github/workflows/windows-sign.yml@main
+    with:
+      artifact-id: ${{ needs.build.outputs.artifact-id }}
+      # project-slug: my-app                    # SignPath のプロジェクト名がリポ名と違うときだけ
+      # signing-policy-slug: release-signing    # SignPath の署名ポリシー名
+      release-tag: ${{ github.event.release.tag_name }}   # 手動実行のときは空になり、artifact にだけ上がる
+    secrets:
+      SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+      SIGNPATH_ORGANIZATION_ID: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}

@@ -20,6 +20,7 @@
 .github/workflows/apple-testflight.yml  アプリ側から呼ぶ共通ワークフロー（ビルド → 署名 → TestFlight）
 .github/workflows/apple-signing.yml     共有証明書の用意・確認（runway の Actions から手動実行）
 .github/workflows/mac-notarize.yml      Mac 向けプラグイン/アプリのビルド → Developer ID 署名 → 公証 → dmg/zip
+.github/workflows/windows-sign.yml      Windows の exe / msi を SignPath で署名（アプリ側から呼ぶ。承認は持ち主が SignPath の画面で押す）
 .github/workflows/sync-secrets.yml      runway の Secrets を repos.txt の全リポへコピー
 .github/workflows/testflight-check.yml  「TestFlight に出ない」ときの点検と自動修正（runway の Actions から手動実行）
 .github/workflows/selfcheck.yml         runway 自身の整合性チェック
@@ -32,6 +33,8 @@ scripts/sync-secrets.sh / .ps1          sync-secrets を PC から行う場合�
 repos.txt                               Secrets の配布先
 templates/testflight.yml                iPhone 等のアプリ側に置くワークフローの雛形
 templates/mac-plugin.yml                Mac 向けプラグイン（VST3 / AU）側に置くワークフローの雛形
+templates/windows-sign.yml              Windows の署名をするアプリ側に置くワークフローの雛形
+templates/windows/                      SignPath の artifact 設定の見本、Code signing policy の雛形
 tools/untint/ + .github/workflows/tool-untint.yml  小さな Mac ツール「色戻し」（外部機器接続後の画面の黄ばみを再起動なしで戻す）。main に push すると署名・公証済み zip を作る
 ```
 
@@ -48,6 +51,7 @@ runway に登録して、sync-secrets で各アプリのリポへ配る。
 | `MATCH_GIT_TOKEN` | hanger を読み書きできる Fine-grained PAT（Contents: Read and write）。名前は旧方式の名残 |
 | `SYNC_TOKEN` | runway にだけ置く。配布用の Fine-grained PAT（All repositories / Secrets: Read and write） |
 | `SIGNING_KEY_PASSWORD` | 任意。署名用秘密鍵のパスフレーズ。無ければ `.p8` から自動で導く |
+| `SIGNPATH_API_TOKEN` / `SIGNPATH_ORGANIZATION_ID` | 任意。Windows の署名（SignPath）用。入れておくと各アプリにも配られ、windows-sign で使える。下の「Windows の署名（SignPath）」参照 |
 | `BETA_CONTACT_EMAIL` / `BETA_CONTACT_FIRST` / `BETA_CONTACT_LAST` / `BETA_CONTACT_PHONE` | 任意。TestFlight 外部テスト（Beta App Review）の連絡先（メール・名・姓（ローマ字）・電話 +81…）。入れておくと各アプリにも配られ、外部テストの審査に自動で出せる |
 
 API キーはアクセス権 **Admin**。自動署名がプロファイルを発行するのに必要。
@@ -181,3 +185,12 @@ Tauri の自動アップデートは、更新ファイルを専用の鍵で署�
 互換性が壊れる変更をするときだけ、事前にタグ（例: `v2`）を切って各アプリをそのタグに固定する。古い `v1` タグは旧方式（fastlane match）時代のもので、使っていない。
 
 `scripts/asc.py` を編集したら `python3 scripts/embed.py` を実行してからコミットする。忘れると selfcheck が落ちる。
+
+## Windows の署名（SignPath）
+
+Windows の exe / msi に署名して「発行元不明」の警告を出にくくする。無料の SignPath Foundation（OSS 専用）を使う。
+くわしい決まりと手順は `docs/playbook.md` の「8. Mac アプリ・Windows アプリ」。
+
+- アプリ側に `templates/windows-sign.yml` を置く。ビルドはアプリ自身のリポで動かす（SignPath がリポ・ブランチ・コミットを照合するため）
+- 実行すると、まとめ（Summary）に SignPath の承認ページのリンクが出る。そこで「Approve」を押すと、署名済みファイルが artifact と GitHub のリリースに載る
+- 署名の発行元は「SignPath Foundation」になる

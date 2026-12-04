@@ -1,0 +1,215 @@
+# Windows の exe / msi / dll を SignPath で署名する共通ワークフロー（アプリ側から呼ぶ）。
+# 使い方は templates/windows-sign.yml、決まりごとは docs/playbook.md の「8. Mac アプリ・Windows アプリ」。
+#
+# 流れ：アプリ側でビルドして未署名のファイルを artifact に上げる → ここで SignPath に署名を頼む
+#       → 持ち主が SignPath の画面で「承認」を押す（SignPath Foundation の決まりで毎回必要）
+#       → 署名済みファイルを受け取り、署名を確かめ、artifact（と GitHub のリリース）に載せる
+#
+# SignPath は「どのリポ・ブランチ・コミットでビルドしたか」を照合するので、ビルドはアプリ自身のリポで動かすこと。
+# runway 側から他のリポをビルドする方式（mac-release のような形）では署名できない。
+name: windows-sign
+
+on:
+  workflow_call:
+    inputs:
+      artifact-id:
+        description: "未署名ファイルを上げた artifact の ID（actions/upload-artifact の出力 artifact-id）"
+        type: string
+        required: true
+      project-slug:
+        description: "SignPath のプロジェクト名（slug）。空ならリポ名"
+        type: string
+        default: ""
+      signing-policy-slug:
+        description: "SignPath の署名ポリシー名（slug）"
+        type: string
+        default: release-signing
+      artifact-configuration-slug:
+        description: "SignPath の artifact 設定名（slug）。空なら既定の設定"
+        type: string
+        default: ""
+      name:
+        description: "署名済み artifact の名前（空なら「リポ名-signed」）"
+        type: string
+        default: ""
+      approval-minutes:
+        description: "承認を待つ最大の時間（分、1〜330）"
+        type: number
+        default: 300
+      release-tag:
+        description: "署名済みファイルを載せる GitHub リリースのタグ（空なら載せない。リリースは先に作っておく）"
+        type: string
+        default: ""
+      expected-publisher:
+        description: "署名の発行元として期待する名前"
+        type: string
+        default: SignPath Foundation
+    secrets:
+      SIGNPATH_API_TOKEN:
+        required: true
+      SIGNPATH_ORGANIZATION_ID:
+        required: true
+    outputs:
+      signed-artifact-name:
+        description: "署名済みファイルの artifact 名"
+        value: ${{ jobs.sign.outputs.artifact-name }}
+      signing-request-url:
+        description: "SignPath の署名リクエストの画面"
+        value: ${{ jobs.sign.outputs.request-url }}
+
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    # 承認待ち＋前後の作業。GitHub の上限（6時間）に収まるよう approval-minutes は 330 まで
+    timeout-minutes: 350
+    permissions:
+      actions: read      # SignPath が artifact とビルドの記録を読むため
+      contents: write    # release-tag を指定したときリリースにファイルを載せるため
+    outputs:
+      artifact-name: ${{ steps.names.outputs.artifact }}
+      request-url: ${{ steps.submit.outputs.signing-request-web-url }}
+    steps:
+      - name: 入力と鍵の確認
+        id: names
+        shell: bash
+        env:
+          HAS_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN != '' }}
+          HAS_ORG: ${{ secrets.SIGNPATH_ORGANIZATION_ID != '' }}
+          MINUTES: ${{ inputs.approval-minutes }}
+          NAME_IN: ${{ inputs.name }}
+          SLUG_IN: ${{ inputs.project-slug }}
+        run: |
+          set -euo pipefail
+          REPO_NAME="${GITHUB_REPOSITORY#*/}"
+          ng=0
+          [ "$HAS_TOKEN" = "true" ] || { echo "::error::SIGNPATH_API_TOKEN がありません。runway の Secrets に入れて sync-secrets を実行してください"; ng=1; }
+          [ "$HAS_ORG" = "true" ] || { echo "::error::SIGNPATH_ORGANIZATION_ID がありません。runway の Secrets に入れて sync-secrets を実行してください"; ng=1; }
+          if ! [[ "$MINUTES" =~ ^[0-9]+$ ]] || [ "$MINUTES" -lt 1 ] || [ "$MINUTES" -gt 330 ]; then
+            echo "::error::approval-minutes は 1〜330 にしてください（今は $MINUTES）"; ng=1
+          fi
+          [ "$ng" -eq 0 ] || exit 1
+          echo "artifact=${NAME_IN:-$REPO_NAME-signed}" >> "$GITHUB_OUTPUT"
+          echo "slug=${SLUG_IN:-$REPO_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: SignPath に署名を頼む
+        id: submit
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ steps.names.outputs.slug }}
+          signing-policy-slug: ${{ inputs.signing-policy-slug }}
+          artifact-configuration-slug: ${{ inputs.artifact-configuration-slug }}
+          github-artifact-id: ${{ inputs.artifact-id }}
+          # 承認待ちの前に画面のリンクを出したいので、ここでは待たずに次の手順で待つ
+          wait-for-completion: false
+
+      - name: 承認のリンクを出す
+        shell: bash
+        env:
+          URL: ${{ steps.submit.outputs.signing-request-web-url }}
+          MINUTES: ${{ inputs.approval-minutes }}
+        run: |
+          {
+            echo "## SignPath の承認待ち"
+            echo ""
+            echo "次のページを開いて「Approve（承認）」を押してください（${MINUTES} 分以内）。"
+            echo "押せば、このあとの手順は自動で進みます。"
+            echo ""
+            echo "$URL"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=SignPath の承認待ち::$URL を開いて Approve を押してください"
+
+      - name: 承認と署名を待って受け取る
+        shell: bash
+        env:
+          TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          ORG: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          REQ: ${{ steps.submit.outputs.signing-request-id }}
+          MINUTES: ${{ inputs.approval-minutes }}
+          URL: ${{ steps.submit.outputs.signing-request-web-url }}
+        run: |
+          set -euo pipefail
+          api="https://app.signpath.io/Api/v1/$ORG/SigningRequests/$REQ"
+          deadline=$(( $(date +%s) + MINUTES * 60 ))
+          last=""
+          while :; do
+            body=$(curl -fsS --retry 5 --retry-all-errors -H "Authorization: Bearer $TOKEN" "$api/Status")
+            status=$(printf '%s' "$body" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("status",""))')
+            final=$(printf '%s' "$body" | python3 -c 'import json,sys; print(str(json.load(sys.stdin).get("isFinalStatus",False)).lower())')
+            [ "$status" != "$last" ] && echo "状態: $status" && last="$status"
+            [ "$final" = "true" ] && break
+            if [ "$(date +%s)" -ge "$deadline" ]; then
+              echo "::error::${MINUTES} 分待っても承認されませんでした（$URL）。もう一度実行すると、新しい承認ページが出ます"
+              exit 1
+            fi
+            sleep 30
+          done
+          case "$status" in
+            Completed) ;;
+            Denied)   echo "::error::SignPath で却下されました: $URL"; exit 1 ;;
+            Canceled) echo "::error::SignPath で取り消されました: $URL"; exit 1 ;;
+            *)        echo "::error::署名に失敗しました（状態: $status）。理由は $URL で確認できます"; exit 1 ;;
+          esac
+          curl -fsS --retry 5 --retry-all-errors -H "Authorization: Bearer $TOKEN" "$api/SignedArtifact" -o signed.bin
+          mkdir -p signed
+          if [ "$(head -c 2 signed.bin)" = "PK" ]; then
+            # artifact は zip で送っているので、署名済みも zip で返ってくる
+            unzip -q signed.bin -d signed
+          else
+            mv signed.bin signed/
+          fi
+          rm -f signed.bin
+          echo "受け取ったファイル:"; (cd signed && find . -type f | sort)
+
+      - name: 署名を確かめる
+        shell: bash
+        env:
+          PUBLISHER: ${{ inputs.expected-publisher }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq osslsigncode >/dev/null
+          mapfile -t files < <(find signed -type f \( -iname '*.exe' -o -iname '*.dll' -o -iname '*.msi' -o -iname '*.sys' -o -iname '*.cat' \) | sort)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "::error::署名済みの exe / msi / dll が見つかりません。SignPath の artifact 設定で対象のファイル名を確認してください"
+            exit 1
+          fi
+          ng=0
+          {
+            echo "## 署名の確認"
+            echo ""
+            echo "| ファイル | 結果 |"
+            echo "|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          for f in "${files[@]}"; do
+            out=$(osslsigncode verify -CAfile /etc/ssl/certs/ca-certificates.crt -in "$f" 2>&1) && ok=1 || ok=0
+            if [ "$ok" -eq 1 ] && grep -q "$PUBLISHER" <<<"$out"; then
+              echo "| ${f#signed/} | OK（$PUBLISHER） |" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::error file=$f::署名を確かめられませんでした"
+              echo "$out" | tail -20
+              echo "| ${f#signed/} | 失敗 |" >> "$GITHUB_STEP_SUMMARY"
+              ng=1
+            fi
+          done
+          exit "$ng"
+
+      - name: 署名済みファイルを artifact に上げる
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.names.outputs.artifact }}
+          path: signed/
+          if-no-files-found: error
+
+      - name: リリースに載せる
+        if: ${{ inputs.release-tag != '' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.release-tag }}
+        run: |
+          set -euo pipefail
+          mapfile -t files < <(find signed -type f | sort)
+          gh release upload "$TAG" "${files[@]}" --clobber
+          echo "リリース $TAG に ${#files[@]} 個のファイルを載せました" >> "$GITHUB_STEP_SUMMARY"

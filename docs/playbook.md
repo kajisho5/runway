@@ -100,6 +100,38 @@
 
 - Mac（App Store 外で配る）：runway の `mac-notarize.yml` で Developer ID の署名と公証。TwinKeys は `VERSION` ファイルを変えて main に入れると、ビルド・公証・GitHub のリリースまで自動（`release.yml`）。
 - Windows：TwinKeys は CI で Microsoft Store 用の MSIX を作る（`windows.yml`、`docs/windows-store-submit.md`）。Microsoft の開発者登録は個人なら無料。
+- Windows（Store 外で配る exe / msi）：runway の `windows-sign.yml` で SignPath に署名を頼む。雛形は `templates/windows-sign.yml`。
+
+### 8-1. SignPath で署名するときの決まり（2026年12月に公式ページで確認）
+
+条件の原文：https://signpath.org/terms　GitHub 連携：https://docs.signpath.io/trusted-build-systems/github
+
+- **対象は OSS だけ。** 全部が OSI 認定のライセンス（MIT など）で、有料版を別に売る二重ライセンスは不可。非公開の部品も入れない。有料アプリ・非公開リポには使えない。
+- **アプリごとに申請。** SignPath Foundation が1件ずつ判断する。すでにリリースしていて、機能がダウンロードページ（README など）に書いてあることが前提。
+- **署名の発行元は「SignPath Foundation」と出る**（SEVENTHWELL ではない）。
+- **リリースのたびに人が承認する。** 自動では通せない決まり。windows-sign はまとめ（Summary）と通知に承認ページのリンクを出して、最大 `approval-minutes` 分（既定 300、上限 330）待つ。持ち主は iPhone の Safari でそのページを開いて「Approve」を押す。間に合わなかったら、もう一度実行する（新しい承認ページが出る。古い依頼は SignPath の画面で取り消してよい）。
+- **ビルドはアプリのリポで、GitHub のランナーで。** SignPath はリポの URL・ブランチ・コミット・ビルドの URL を照合する。mac-release のように runway 側から他のリポをビルドする形では通らない。
+- **リポに「Code signing policy」を載せる。** README とリリースのページから見えるようにする。雛形は `templates/windows/CODE_SIGNING_POLICY.md`（SignPath の名前、チーム（承認する人）、個人情報の扱い）。
+- **GitHub と SignPath の両方で2段階認証。**
+- **製品名とバージョン：** 署名する exe の製品名はプロジェクト名と同じにし、1回のビルドの中で製品のバージョンをそろえる。
+
+### 8-2. 新しいアプリでの手順
+
+1. （持ち主）https://signpath.org/apply から申請する。Claude が申請文と Code signing policy を下書きする。
+2. （持ち主、審査が通ったら）SignPath の画面で、プロジェクトを作る：
+   - リポの URL を入れる
+   - 「Trusted Build Systems」で GitHub.com をつなぐ
+   - Artifact Configuration に `templates/windows/signpath-artifact-configuration.xml` を貼る（ファイルの置き場所が違えば Claude が直す）
+   - 署名ポリシー（slug は `release-signing` にすると雛形のまま使える）
+3. （初回だけ）runway の Secrets に `SIGNPATH_API_TOKEN`（CI 用ユーザーの API トークン。そのユーザーを各プロジェクトの Submitter にする）と `SIGNPATH_ORGANIZATION_ID` を入れ、sync-secrets を実行する。
+4. （Claude）アプリのリポを repos.txt に足し、`templates/windows-sign.yml` を置いて、ビルドの部分をそのアプリに合わせる。`CODE_SIGNING_POLICY.md` を置いて README からリンクする。
+5. GitHub でリリースを公開すると、ビルド → 承認待ち → 署名 → 署名の確認 → リリースに載る、まで進む。
+
+### 8-3. まだ確かめていないこと（最初のアプリで確かめて、ここを書き直す）
+
+- 共通ワークフロー（runway）を呼ぶ形で SignPath の照合が通るか（ビルドも署名の依頼もアプリのリポの中で動くので通る見込み）
+- 署名の確認（osslsigncode）が、SignPath Foundation の署名を正しく「OK」と判定するか
+- Tauri の NSIS インストーラーは、中に入る本体の exe までは署名されない（インストーラー自体と、外に出した本体の exe は署名される）
 
 ## 9. 持ち主とのやりとり
 

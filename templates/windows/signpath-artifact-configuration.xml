@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SignPath の「Artifact Configuration」に貼る見本（templates/windows-sign.yml の例1＝Tauri 用）。
+  GitHub の artifact は zip で届くので、いちばん外側は zip-file。
+  upload-artifact は複数の場所のファイルを「共通の親フォルダ」からの相対パスで zip に入れるので、
+  例1 では src-tauri/target/release が根になり、中身は次の形になる：
+    アプリ名.exe / bundle/nsis/アプリ名_x.y.z_x64-setup.exe / bundle/msi/アプリ名_x.y.z_x64_ja-JP.msi
+  ファイルの置き場所が違うアプリでは path を書き換える（* はフォルダをまたがない）。
+  min-matches="0" は「無くてもよい」、max-matches="unbounded" は「いくつでも」。
+  SignPath Foundation の決まりで、署名するファイルの「製品名」はプロジェクト名と同じにし、
+  製品のバージョンも1回のビルドの中でそろえる（SignPath の署名ポリシー側で制限を有効にする）。
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file path="*.exe" max-matches="unbounded">
+      <authenticode-sign />
+    </pe-file>
+    <pe-file path="bundle/nsis/*.exe" min-matches="0" max-matches="unbounded">
+      <authenticode-sign />
+    </pe-file>
+    <msi-file path="bundle/msi/*.msi" min-matches="0" max-matches="unbounded">
+      <authenticode-sign />
+    </msi-file>
+  </zip-file>
+</artifact-configuration>

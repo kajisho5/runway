@@ -8,7 +8,7 @@ param(
 $ErrorActionPreference = "Stop"
 $Keys = @("ASC_KEY_ID", "ASC_ISSUER_ID", "ASC_KEY_P8_BASE64", "APPLE_TEAM_ID", "MATCH_GIT_TOKEN")
 # 任意（secrets.env にあれば配る）：TestFlight 外部テストの連絡先
-$Optional = @("BETA_CONTACT_EMAIL", "BETA_CONTACT_FIRST", "BETA_CONTACT_LAST", "BETA_CONTACT_PHONE")
+$Optional = @("BETA_CONTACT_EMAIL", "BETA_CONTACT_FIRST", "BETA_CONTACT_LAST", "BETA_CONTACT_PHONE", "SIGNPATH_API_TOKEN", "SIGNPATH_ORGANIZATION_ID")
 
 function Fail($msg) { Write-Error "エラー: $msg"; exit 1 }
 
