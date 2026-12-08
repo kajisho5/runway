@@ -783,6 +783,20 @@ jobs:
               if invited:
                   print(f"テスター {invited} 人に招待メールを送った")
 
+              # 全ビルド自動配信がオンでも、処理済みのビルドがグループに入らないことがある（2026-12 に確認）。
+              # 直近の処理済みビルドのうち、グループに入っていないものを明示的に入れる。
+              in_group = {b["id"] for b in get_all(f"/v1/betaGroups/{group['id']}/builds?limit=200")}
+              q = urllib.parse.urlencode({"filter[app]": aid, "filter[processingState]": "VALID",
+                                          "sort": "-uploadedDate", "limit": 5, "fields[builds]": "version"})
+              status, res = api("GET", f"/v1/builds?{q}", tolerate=True)
+              missing = [b for b in (res.get("data", []) if status == 200 else []) if b["id"] not in in_group]
+              if missing:
+                  status, _ = api("POST", f"/v1/betaGroups/{group['id']}/relationships/builds",
+                                  {"data": [{"type": "builds", "id": b["id"]} for b in missing]}, tolerate=True)
+                  nums = ", ".join(b["attributes"].get("version", "?") for b in missing)
+                  print(f"ビルド {nums} を内部テストのグループに入れた" if status < 300
+                        else f"::warning::ビルド {nums} をグループに入れられなかった（HTTP {status}）")
+
 
           def find_build(aid, version, build, wait):
               q = urllib.parse.urlencode({"filter[app]": aid, "filter[version]": build,
