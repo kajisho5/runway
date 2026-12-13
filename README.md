@@ -154,6 +154,18 @@ Tauri の自動アップデートは、更新ファイルを専用の鍵で署�
 - 一度作った鍵は作り直さない（作り直すと、配布済みのアプリが更新を受け取れなくなる）
 - アプリ側のビルドでは `TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}` と `TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""` を渡す。実例は kajisho5/hushtv の `.github/workflows/release.yml`
 
+## Mac アプリ（Sparkle）の自動アップデート用の署名鍵
+
+Sparkle の自動アップデートも、更新ファイルを専用の鍵（ed25519）で署名する。Tauri と同じく、鍵は runway が作って配る。
+
+1. `sparkle-updater.txt` にアプリのリポを 1 行足して保存する（**sparkle-updater-key** が自動で走る）
+2. 秘密鍵は対象リポの Secret `SPARKLE_PRIVATE_KEY` に入る。公開鍵は runway の `updater-keys/<owner>__<repo>.sparkle.pub` に保存される
+3. 公開鍵の中身を、アプリの Info.plist の `SUPublicEDKey` に書く
+
+- 一度作った鍵は作り直さない（作り直すと、配布済みのアプリが更新を受け取れなくなる）
+- リリースのときは、公証済みの dmg を Sparkle の `sign_update --ed-key-file` で署名し、appcast.xml に書く。実例は kajisho5/RE-launchpad の `.github/workflows/release.yml`
+- mac-notarize は、同梱したフレームワークの中の実行ファイル（Sparkle の Autoupdate など）も署名する
+
 ## うまくいかないとき
 
 | 症状 | 原因と対処 |
