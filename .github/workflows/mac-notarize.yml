@@ -1430,6 +1430,17 @@ jobs:
                     imain=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$inner/Contents/Info.plist" 2>/dev/null || true)
                     sign_helpers "$inner" "$imain"
                     sign_keep "$inner" ;;
+                  *.framework)
+                    # フレームワークの中に置かれた実行ファイル（Sparkle の Autoupdate など）は、束ごとの署名では署名されない。先に1つずつ署名する
+                    while IFS= read -r -d '' tool; do
+                      case "$tool" in *.app/*|*.xpc/*|*.appex/*|*.bundle/*) continue ;; esac
+                      [ -L "$tool" ] && continue
+                      file -b "$tool" | grep -q 'Mach-O.*executable' || continue
+                      echo "   フレームワークの中の実行ファイル: ${tool#"$p"/}"
+                      # アプリ本体用の entitlements は付けない
+                      codesign --force --timestamp --options runtime --sign "$RW_IDENTITY" "$tool"
+                    done < <(find "$inner" -type f -perm -u+x -print0)
+                    sign "$inner" ;;
                   *) sign "$inner" ;;
                 esac
               done < <(
