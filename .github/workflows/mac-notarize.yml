@@ -1433,7 +1433,8 @@ jobs:
                   *.framework)
                     # フレームワークの中に置かれた実行ファイル（Sparkle の Autoupdate など）は、束ごとの署名では署名されない。先に1つずつ署名する
                     while IFS= read -r -d '' tool; do
-                      case "$tool" in *.app/*|*.xpc/*|*.appex/*|*.bundle/*) continue ;; esac
+                      # フレームワークから見た道で判定する（全体の道にはアプリ本体の .app が必ず入るため）
+                      case "${tool#"$inner"/}" in *.app/*|*.xpc/*|*.appex/*|*.bundle/*) continue ;; esac
                       [ -L "$tool" ] && continue
                       file -b "$tool" | grep -q 'Mach-O.*executable' || continue
                       echo "   フレームワークの中の実行ファイル: ${tool#"$p"/}"
