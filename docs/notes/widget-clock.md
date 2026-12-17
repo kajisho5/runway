@@ -20,6 +20,10 @@ onsec（`kajisho5/onsec`）でやった方法です（2026年12月）。実物�
 - 合わせてから長くたったら「未同期」と出す項目を、予定表に先に入れておく。
 - XcodeGen では、ウィジェットを `type: app-extension` の部品として足し、アプリ本体の `dependencies` に入れる。Bundle ID は `<アプリの Bundle ID>.widgets`。
 
+## 署名
+
+- ウィジェット用の Bundle ID を、持ち主が手で登録する必要はなかった。runway の自動の署名（`apple-testflight.yml`）のままで、署名と TestFlight への送信が通った（onsec バージョン 1.2、2026-12-17）。App Group などの追加の機能を使わない場合の話。
+
 ## つまずいた所
 
 - Swift 6 では、`TimelineProvider` の完了の関数を別の処理に渡すとビルドが通らない。`@unchecked Sendable` の入れ物に包んで渡した。
@@ -30,4 +34,3 @@ onsec（`kajisho5/onsec`）でやった方法です（2026年12月）。実物�
 
 - ウィジェットは自動で画面に置けないので、CI のシミュレーターでは見た目を確かめられない。持ち主に TestFlight で見てもらう。
 - タイマーの文字で好きな書体が使えるか。
-- 自動の署名で、ウィジェット用の Bundle ID が自動で登録されるか（onsec のバージョン 1.2 の送信で分かる。分かったらここを書き直す）。
