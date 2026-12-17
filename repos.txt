@@ -29,3 +29,4 @@ kajisho5/splitfeed
 kajisho5/shizuka-camera
 kajisho5/onsec
 kajisho5/RE-launchpad
+kajisho5/notecue
