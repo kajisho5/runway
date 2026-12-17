@@ -2,6 +2,7 @@
 
 > **Claude へ**：新しいセッションで Apple のアプリ（iPhone・iPad・Apple Watch・Mac）を作る・出すときは、まずこのファイルを全部読むこと。
 > ここに書いたことは、TwinKeys（`kajisho5/ableton-twinkeys`）で実際にやって、うまくいった方法です（2026年11月）。
+> 2026年12月に onsec（`kajisho5/onsec`）で分かったことを 3-0 と `docs/notes/` に足しました。
 > 実物のコードは TwinKeys のリポジトリにあります。読むときは `add_repo` で `kajisho5/ableton-twinkeys` を読み取り用に足してください。
 > 持ち主は **iPhone しか持っていません（Mac・Windows なし）**。手順は iPhone の Safari と GitHub アプリでできる形で書くこと。
 
@@ -34,6 +35,40 @@
 - EU の「トレーダー」の申告（DSA）→ 有効。TwinKeys Remote は **EU の27か国では配っていない**（トレーダーとして住所などを出さないため）。新しい有料アプリも同じにするかは持ち主に聞く。
 
 ## 3. 新しいアプリの始め方
+
+### 3-0. 最初に決めること（毎回聞いていたことのまとめ）
+
+作り始める前に、この表を持ち主に見せて、**変える所だけ**を1回で聞く。1つずつ聞かない。
+「前回の答え」は onsec（2026年12月）と TwinKeys Remote（2026年11月）のもの。新しいアプリで自動的に同じにはしない。
+
+| 決めること | 前回の答え | メモ |
+|---|---|---|
+| 作り方 | Swift＋SwiftUI で最初から作る | **Web の画面をアプリで包む作りにしない。** 審査の決まり 4.2（[最低限の機能](https://developer.apple.com/app-store/review/guidelines/#minimum-functionality)）で落とされるおそれがあり、onsec は公開の直前に全部作り直した |
+| 対応する端末 | iPhone と iPad。iPhone Duo（折りたたみ）も | Duo は `docs/notes/iphone-duo.md` |
+| 画面の向き | アプリごとに聞く | onsec は横が既定で、ボタンで縦にできる |
+| 画面の言葉 | 日本語と英語。端末の言語で自動で切り替える | ストアの説明文・画像・紹介ページも両方作る |
+| 値段 | アプリごとに聞く | onsec は買い切り100円、TwinKeys Remote も有料。広告とアプリ内課金はなし |
+| 配る国 | EU の27か国を外す | 理由は 2 のとおり。onsec は中国も外した |
+| データ | 集めない | サーバーを使うなら、通信の記録（IP アドレスなど）も残さない設定にする。そうすればプライバシーの答えを「集めない」にできる |
+| 年齢の区分 | 全部「なし」 | 当てはまる中身があるアプリだけ聞く |
+| 著作権の表示 | © SEVENTHWELL | |
+| 問い合わせ先 | 持ち主に聞く | サポートのページとプライバシーポリシーに公開される。0 の決まりのとおり、ここには書かない |
+| 公開のしかた | 手動でリリース | 審査を通っても、持ち主が押すまで並ばない |
+| 紹介ページ・プライバシーポリシー・サポートのページ | 3つとも作る（日・英） | App Store に URL が必須。置き場所は `kajisho5/tower` の決まりに従う |
+| ストアの画像 | 見出し入りの5枚（日・英） | `docs/notes/store-slides.md` |
+| ウィジェット・フロート表示 | 要るかを聞く | `docs/notes/widget-clock.md`、`docs/notes/float-pip.md` |
+
+### 3-0-1. 作り方の資料（要るときだけ読む）
+
+| 資料 | 中身 |
+|---|---|
+| `docs/notes/widget-clock.md` | ウィジェットに秒まで動く時計を出す |
+| `docs/notes/float-pip.md` | ほかのアプリの上に小窓で出す（ピクチャ・イン・ピクチャ） |
+| `docs/notes/iphone-duo.md` | iPhone Duo の折り目をよける並べ方と、CI での撮り方 |
+| `docs/notes/store-slides.md` | App Store の画像を見出し入りで作る |
+| `docs/notes/upload-errors.md` | Apple から「ビルドに問題があります」のメールが来たとき |
+
+新しいことが分かったら、ここに資料を足して表に1行書く。playbook 本体は長くしない。
 
 ### 3-1. Bundle ID とアプリの登録（持ち主が iPhone で）
 1. <https://developer.apple.com/account/resources/identifiers/list> →「＋」→「App IDs」→「App」→ 説明と Bundle ID（例 `io.github.kajisho5.<名前>`）→「Register」。Apple Watch アプリを付けるなら `<Bundle ID>.watchkitapp` も同じように作る。
