@@ -6,3 +6,4 @@
 - `asc_beta.py`：TestFlight の外部テスト。
 - `appstore-prepare.yml`：アプリの `.github/workflows/` に置く。ブランチ名・既定のバージョン・ビルド番号・価格を書き換える。
 - `listing.example.json`：アプリの `docs/appstore/listing.json` として置き、文面を全部書き換える。
+- `asc_creative.py`：ヘッダーと検索結果の画像（playbook の 6 章）。Sotto の実物を 1 つのファイルにまとめたもの。まとめた形ではまだ動かしていない。
