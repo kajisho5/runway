@@ -108,7 +108,7 @@
 1. App のプライバシー：「Get Started」→「No, we do not collect data from this app」→「Save」→「Publish」。
 2. 有料アプリの契約などが切れていないか：<https://appstoreconnect.apple.com/business>
 3. EU の申告の質問が出たら「This is not a trader account」（EU で配らない場合）。
-4. ヘッダー動画・検索結果の画像（下の 6）：API では送れない（2026年11月時点で見つからなかった）。
+4. （2026年12月に変わった）ヘッダー・検索結果の画像は API で送れる。下の 6。
 
 ## 5. 画面写真
 
@@ -122,7 +122,16 @@
 - 作り方：Python（標準ライブラリだけ）で SVG を書く → `rsvg-convert` で PNG → `ffmpeg` で H.264・30 fps・無音の AAC 付きの mp4。
 - 持ち主に気に入られた作り：「キーノート風」（黒い背景、短い大きな見出し、アプリの画面を大きく、1場面ずつ）。分かりにくいもの・地味なものは却下された。実物：TwinKeys の `design/appstore-creative/keynote.py`、設計 `docs/design-appstore-creative.md`。
 - **アプリの今の見た目で描くこと**（古い見た目で作ってやり直しになった）。
-- 入れ方（持ち主）：App Store Connect のバージョンのページ →「Header and Search Results」→ ヘッダーと検索結果にそれぞれ選ぶ → 言語を日本語に変えて、日本語版も入れる。
+- **大事なものを置ける範囲はせまい**（外は機種や向きで切れる）。ヘッダーは 1646×661（左上 x 1097, y 493）、検索結果は 2168×1030（x 836, y 765）。見出し・アプリの画面の見せたい所はこの中、外は切れてもよい飾りだけ。画像は透明なし。ヘッダーは PNG だけ。出典：<https://developer.apple.com/help/app-store-connect/reference/app-information/creative-assets-specifications>
+- 画像は HTML を Playwright（Chromium）で撮る作り方でもよい（Sotto：`design/store/assets.js`。`--guide` で範囲の線を重ねて確かめる）。
+- **入れ方（Claude、API）**：`templates/appstore/asc_creative.py`（2026年12月、Sotto で日本語・英語の 4 枚を入れた）。アセットライブラリに上げて（`appAssetLibraryImages`、category は `CREATIVE_ASSETS`）、バージョンの各言語に置く（`appAssetLibraryPlacements`、placementType は `PRODUCT_PAGE_HEADER_ASSET`／`APP_STORE_SEARCH_RESULTS_ASSET`）。出典：<https://developer.apple.com/documentation/appstoreconnectapi/app-asset-library>
+  - 枠の名前（placementGroup）は決め打ちにせず `appAssetLibraryRefData` から読む（Sotto では `DEFAULT_PROFILE` だった）。
+  - 画像の名前（referenceName）は重ねられない（409 DUPLICATE）。入れ替えは「置き場所を外す → 前の画像を消す → 上げる → 置く」の順。
+  - 確定は `uploaded: true` だけ（画面写真とちがい checksum は送らない）。処理が終わる（`PREPARE_FOR_SUBMISSION`）まで待ってから置く。
+  - 途中で 1 回だけ 401 が出た。鍵の `iat` を 30 秒前にして、上げかけ（`AWAITING_UPLOAD`）を次の実行で片づけるようにした。
+  - まだ確かめていない：動画（`appAssetLibraryVideos`）、ストアでの実際の切り抜かれ方。
+- 入れ方（持ち主が手でやる場合）：App Store Connect のバージョンのページ →「Header and Search Results」→ ヘッダーと検索結果にそれぞれ選ぶ → 言語を日本語に変えて、日本語版も入れる。
+- 持ち主が「ヘッダー」「検索用の画像」「バナー」と言ったら、この欄のこと（サイトの画像や画面写真ではない）。
 
 ## 7. 審査に出す（持ち主）
 
