@@ -30,3 +30,4 @@ kajisho5/shizuka-camera
 kajisho5/onsec
 kajisho5/RE-launchpad
 kajisho5/notecue
+kajisho5/kamihikoki-yubin
