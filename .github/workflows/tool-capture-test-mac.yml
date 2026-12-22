@@ -1,0 +1,61 @@
+# 検証用アプリ（tools/capture-test）を Mac で動かし、撮り方と操作を変えながら、守った動画が写らないかを確かめる。
+name: tool-capture-test-mac
+
+on:
+  push:
+    branches: ["claude/capture-test-mac"]
+    paths:
+      - "tools/capture-test/**"
+      - ".github/workflows/tool-capture-test-mac.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tool-capture-test-mac-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: tools/capture-test
+
+jobs:
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-15, xcode: "26.3" }
+          - { runner: macos-26, xcode: "26.6" }
+          - { runner: xcode-27, xcode: "27.2" }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+      - name: ビルドする
+        run: |
+          set -o pipefail
+          sudo xcode-select -s "/Applications/Xcode_${{ matrix.xcode }}.app/Contents/Developer"
+          swiftc -swift-version 5 -O -o capture-test-mac Mac/main.swift
+          swiftc -swift-version 5 -O -o grab Mac/grab.swift
+          brew install xcodegen
+          CATALYST=YES xcodegen generate
+          xcodebuild build -project CaptureTest.xcodeproj -scheme CaptureTest -configuration Debug \
+            -destination 'platform=macOS,variant=Mac Catalyst' -derivedDataPath build-mac \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= > catalyst.log 2>&1 || { grep -E 'error' catalyst.log | head -20; exit 1; }
+      - name: 守りを外して、撮れることを確かめる
+        run: |
+          mkdir -p out/control; mkfifo ctl; ./capture-test-mac App/test.mp4 --no-protect < ctl > out/control/app.log 2>&1 & 
+          exec 3> ctl; sleep 9; screencapture -x out/control/native.png; echo quit >&3; exec 3>&-; sleep 2; rm -f ctl
+      - name: Mac 用アプリ（A・B・C・E）
+        run: scripts/mac-probe.sh native ./capture-test-mac out/native
+      - name: iPhone 用アプリを Mac で動かす（A〜F）
+        run: scripts/mac-probe.sh catalyst "$PWD/build-mac/Build/Products/Debug-maccatalyst/CaptureTest.app" out/catalyst
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: mac-${{ matrix.runner }}
+          path: |
+            tools/capture-test/out
+            tools/capture-test/catalyst.log
+          if-no-files-found: ignore

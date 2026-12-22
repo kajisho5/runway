@@ -224,8 +224,10 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 }
 
-let app = NSApplication.shared
-app.setActivationPolicy(.regular)
-let delegate = Delegate()
-app.delegate = delegate
-app.run()
+MainActor.assumeIsolated {
+    let app = NSApplication.shared
+    app.setActivationPolicy(.regular)
+    let delegate = Delegate()
+    app.delegate = delegate
+    withExtendedLifetime(delegate) { app.run() }
+}
