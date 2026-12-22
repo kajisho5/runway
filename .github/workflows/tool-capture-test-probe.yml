@@ -1,0 +1,41 @@
+# 調べもの用（終わったら消す）：ランナーで何ができるかを見る。
+name: tool-capture-test-probe
+
+on:
+  push:
+    branches: ["claude/capture-test"]
+    paths: [".github/workflows/tool-capture-test-probe.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [xcode-27, macos-26, macos-15]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - name: 環境
+        run: |
+          sw_vers; uname -m; ls -d /Applications/Xcode*.app
+          for x in /Applications/Xcode_27.2.app /Applications/Xcode_26*.app /Applications/Xcode_16*.app; do [ -d "$x/Contents/Developer/Applications" ] && { echo "$x"; ls "$x/Contents/Developer/Applications"; }; done || true
+          xcrun simctl list runtimes
+          df -h / | tail -1
+      - name: 画面の取り込み
+        run: |
+          set +e
+          system_profiler SPDisplaysDataType | sed -n 1,25p
+          screencapture -x /tmp/a.png; echo "静止画 exit=$?"; ls -la /tmp/a.png; sips -g pixelWidth -g pixelHeight /tmp/a.png
+          screencapture -x -v -V 3 /tmp/a.mov; echo "動画 exit=$?"; ls -la /tmp/a.mov
+          osascript -e 'tell application "System Events" to get name of first process whose frontmost is true'; echo "操作 exit=$?"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: probe-${{ matrix.runner }}
+          path: |
+            /tmp/a.png
+            /tmp/a.mov
+          if-no-files-found: ignore
