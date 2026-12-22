@@ -49,7 +49,7 @@
 
 | よくある助言 | 採らない理由 |
 |---|---|
-| 端末を傾ける。画面の一部を端末の外に飛び出させる | Apple の端末画像では、傾ける・影や反射を付ける・画面から何かが出てくるように見せる加工が禁止。自分で描いた iPhone の絵や 3D も同じ（[端末画像の決まり](https://developer.apple.com/app-store/marketing/guidelines/)）。やっているアプリは実際にあるので、必ず審査で落ちるとは限らない（推測）。端末の絵を使わず、角を丸めた画面だけを置けば迷わない（onsec） |
+| iPhone の絵を傾ける。画面の一部を端末の外に飛び出させる | Apple が配る端末画像は、傾ける・影や反射を付ける・画面から何かが出てくるように見せる加工が禁止。iPhone と分かる絵や 3D を自分で描くのも不可（[端末画像の決まり](https://developer.apple.com/app-store/marketing/guidelines/)）。端末の枠を使うなら、カメラの黒い島や横のボタンなど、Apple 製品と分かる特徴のないただの枠にする。これは決まりの対象外で、傾けてもよい（Sotto は少し傾けた枠で審査を通っている）。画面だけを角丸で置いてもよい（onsec） |
 | 1枚目に評価やダウンロード数を大きく出す | 1枚を丸ごと実績や「今すぐ入手」に使わないよう、Apple が書いている（[スクリーンショットの項](https://developer.apple.com/app-store/asset-best-practices/#screenshots)）。本当の数字があるときに、画面のそばへ小さく添えるだけにする |
 | 「カテゴリ1位」と書く | 書くなら、国・カテゴリ・日付を添える。根拠のない No.1 の表示は、日本では景品表示法の問題になる（[消費者庁の報告書](https://www.caa.go.jp/notice/entry/039459/)） |
 | 値段や割引を書く | 値段・割引・URL・©・Apple の受賞名（Editor's Choice など）・ほかのストアの名前は入れない（[素材の決まり](https://developer.apple.com/app-store/asset-best-practices/#best-practices)） |
