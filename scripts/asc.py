@@ -915,7 +915,8 @@ def cmd_store_prepare(bundle_id, version, metadata_path):
                  "sexualContentOrNudity", "horrorOrFearThemes", "matureOrSuggestiveThemes", "violenceCartoonOrFantasy",
                  "violenceRealisticProlongedGraphicOrSadistic", "violenceRealistic"]
         bools = ["advertising", "gambling", "healthOrWellnessTopics", "lootBox", "messagingAndChat", "parentalControls",
-                 "ageAssurance", "socialMedia", "socialMediaAgeRestricted", "unrestrictedWebAccess", "userGeneratedContent"]
+                 "ageAssurance", "socialMedia", "socialMediaAgeRestricted", "unrestrictedWebAccess", "userGeneratedContent",
+                 "sharedLocation", "datingAndRelationships"]  # この2つは 2026-11-16 に増えた質問
         a = {k: "NONE" for k in enums}
         a.update({k: False for k in bools})
         status, res = api("PATCH", f"/v1/ageRatingDeclarations/{did}", {"data": {"type": "ageRatingDeclarations", "id": did, "attributes": a}}, tolerate=True)

@@ -91,6 +91,8 @@
     "gamblingSimulated": "NONE",
     "contests": "NONE",
     "lootBox": false,
+    "sharedLocation": false,
+    "datingAndRelationships": false,
     "ageRatingOverrideV2": "NONE"
   },
   "review": {
