@@ -22,8 +22,8 @@ found = [r for r in runtimes if r["platform"] == "iOS" and r["isAvailable"] and 
 if not found: sys.exit(f"iOS {version} が無い")
 want = "Pro Max" if kind == "iphone" else "iPad Pro 13"
 types = [t for t in found[-1]["supportedDeviceTypes"] if want in t["name"]]
-print(f"{types[-1]['name']} / {found[-1]['name']}", file=sys.stderr)
-print(subprocess.check_output(["xcrun", "simctl", "create", f"{kind}-{version}", types[-1]["identifier"], found[-1]["identifier"]], text=True).strip())
+print(f"{types[0]['name']} / {found[-1]['name']}", file=sys.stderr)
+print(subprocess.check_output(["xcrun", "simctl", "create", f"{kind}-{version}", types[0]["identifier"], found[-1]["identifier"]], text=True).strip())
 PY
 ) || { FAILED=1; continue; }
   xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b > /dev/null
@@ -38,10 +38,10 @@ PY
     open "$SIMAPP" --args -CurrentDeviceUDID "$UDID"; sleep 10
     osascript -e 'tell application "System Events" to tell process "Simulator" to click menu item "Trigger Screenshot" of menu 1 of menu bar item "Device" of menu bar 1' && sleep 12
     find "$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Media/DCIM" -name 'IMG_*.PNG' -newer "$OUT/$label-test.log" -exec cp {} "$OUT/$label/" \; 2>/dev/null
-    osascript -e 'tell application "Simulator" to quit' > /dev/null 2>&1; sleep 3
-    xcrun simctl boot "$UDID" 2>/dev/null
   fi
+  # 画面そのもの（守った動画も見える）。通知が何回届いたかも、ここの記録で分かる
   xcrun simctl io "$UDID" screenshot "$OUT/$label/simctl.png" > /dev/null 2>&1
+  [ -d "$SIMAPP" ] && { osascript -e 'tell application "Simulator" to quit' > /dev/null 2>&1; sleep 3; }
   xcrun simctl shutdown "$UDID"; xcrun simctl delete "$UDID"
   ls "$OUT/$label"
 done

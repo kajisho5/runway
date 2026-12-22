@@ -1,0 +1,29 @@
+# 検証用アプリ（tools/capture-test）を TestFlight に送る。testflight-request.txt に1行足して push すると動く。
+# 送り先は、未公開のまま止まっている「現場時計」の枠（新しいアプリの登録は API で作れないため）。
+name: tool-capture-test-testflight
+
+on:
+  push:
+    branches: ["claude/capture-test"]
+    paths: ["tools/capture-test/testflight-request.txt"]
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    uses: kajisho5/runway/.github/workflows/apple-testflight.yml@main
+    with:
+      bundle_id: com.seventhwell.GenbaTokei
+      working_directory: tools/capture-test
+      project: CaptureTest.xcodeproj
+      scheme: CaptureTest
+      pre_build: brew install xcodegen && xcodegen generate
+      xcode: "27.2"
+      runner: xcode-27
+      whats_new: |
+        「写らない動画」のテスト用アプリ、3回目です（現場時計の枠を借りています）。
+        iPhone では、収録パネルを開いている間に音が録音されるかと、アプリの切り替え画面に写るかを見ます。
+        iPad では、収録とスクリーンショットに写らないかを見ます。
+        収録を始めると、ごく小さい音が30秒鳴ります。手順はアプリの画面に出ます。
+    secrets: inherit

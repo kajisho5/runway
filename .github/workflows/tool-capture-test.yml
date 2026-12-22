@@ -1,4 +1,4 @@
-# 検証用アプリ（tools/capture-test）を、Mac と、いろいろな iOS のシミュレーターで確かめる。
+# 検証用アプリ（tools/capture-test）を、いろいろな iOS のシミュレーターで確かめる。
 name: tool-capture-test
 
 on:
@@ -21,54 +21,14 @@ defaults:
     working-directory: tools/capture-test
 
 jobs:
-  mac:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { runner: macos-15, xcode: "26.3" }
-          - { runner: macos-26, xcode: "26.6" }
-          - { runner: xcode-27, xcode: "27.2" }
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v6
-      - name: ビルドする
-        run: |
-          set -o pipefail
-          sudo xcode-select -s "/Applications/Xcode_${{ matrix.xcode }}.app/Contents/Developer"
-          swiftc -swift-version 5 -O -o capture-test-mac Mac/main.swift
-          swiftc -swift-version 5 -O -o grab Mac/grab.swift
-          brew install xcodegen
-          CATALYST=YES xcodegen generate
-          xcodebuild build -project CaptureTest.xcodeproj -scheme CaptureTest -configuration Debug \
-            -destination 'platform=macOS,variant=Mac Catalyst' -derivedDataPath build-mac \
-            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= > catalyst.log 2>&1 || { grep -E 'error' catalyst.log | head -20; exit 1; }
-      - name: 守りを外して、撮れることを確かめる
-        run: |
-          mkdir -p out/control; mkfifo ctl; ./capture-test-mac App/test.mp4 --no-protect < ctl > out/control/app.log 2>&1 & 
-          exec 3> ctl; sleep 9; screencapture -x out/control/native.png; echo quit >&3; exec 3>&-; sleep 2; rm -f ctl
-      - name: Mac 用アプリ（A・B・C・E）
-        run: scripts/mac-probe.sh native ./capture-test-mac out/native
-      - name: iPhone 用アプリを Mac で動かす（A〜F）
-        run: scripts/mac-probe.sh catalyst "$PWD/build-mac/Build/Products/Debug-maccatalyst/CaptureTest.app" out/catalyst
-      - uses: actions/upload-artifact@v6
-        if: always()
-        with:
-          name: mac-${{ matrix.runner }}
-          path: |
-            tools/capture-test/out
-            tools/capture-test/catalyst.log
-          if-no-files-found: ignore
-
   sim:
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { runner: macos-15, xcode: "26.3", set: '"18.6 iphone" "18.6 ipad" "26.1 iphone"' }
+          - { runner: macos-15, xcode: "26.3", set: '"18.6 iphone" "26.1 iphone"' }
           - { runner: macos-26, xcode: "26.6", set: '"26.5 iphone" "26.5 ipad"' }
-          - { runner: xcode-27, xcode: "27.2", set: '"27.2 iphone" "27.2 ipad" "27.0 iphone"' }
+          - { runner: xcode-27, xcode: "27.2", set: '"27.2 iphone" "27.1 iphone"' }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:

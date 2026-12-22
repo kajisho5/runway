@@ -1,6 +1,6 @@
 import XCTest
 
-/// iOS の中から画面を撮り、守った動画が消えるかを見る。別のアプリに移って戻ったあとも撮る。
+/// iOS の中から画面を撮り、守った動画が消えるかを見る。別のアプリに移って戻ったあとと、アプリの切り替え画面も撮る。
 final class CaptureUITests: XCTestCase {
     func testCapture() {
         let app = XCUIApplication()
@@ -13,6 +13,13 @@ final class CaptureUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 4)
         save("2-back")
         XCTAssertEqual(app.state, .runningForeground)
+
+        // 画面の下から上へゆっくりなぞって、アプリの切り替え画面を開く
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.999)).press(
+            forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)),
+            withVelocity: .slow, thenHoldForDuration: 1.5)
+        Thread.sleep(forTimeInterval: 2)
+        save("3-switcher")
     }
 
     private func save(_ name: String) {
