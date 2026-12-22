@@ -33,4 +33,4 @@ sudo pmset displaysleepnow; sleep 20; caffeinate -u -t 3; sleep 6; shot wake
 "$HERE/grab" "$OUT/$N-wake"
 sleep 60; shot long
 if [ "$KIND" = native ]; then echo quit >&3; exec 3>&-; rm -f "$OUT/in"; else osascript -e 'tell application "CaptureTest" to quit' || pkill -x CaptureTest; fi
-cat "$OUT/app.log" 2>/dev/null
+[ "$KIND" != native ] || cat "$OUT/app.log"

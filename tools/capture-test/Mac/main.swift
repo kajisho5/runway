@@ -106,6 +106,8 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var loops: [NSObjectProtocol] = []
     private var protected: [ProtectedLayer] = []
     private var timer: Timer?
+    /// B と E のコマを取り出すプレーヤー。レイヤーが持ってくれないので、ここで持っておく。
+    private var source: AVPlayer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         window = NSWindow(contentRect: NSRect(x: 60, y: 120, width: 860, height: 480),
@@ -148,6 +150,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         ])
         let player = makePlayer()
         player.currentItem?.add(output)
+        source = player
         let direct = ["B", "E"].map { name in
             ProtectedLayer(name: name, rebuilds: name == "E", gravity: .resizeAspect,
                            frame: CGRect(origin: places[name]!, size: size)) { base.addSublayer($0) }

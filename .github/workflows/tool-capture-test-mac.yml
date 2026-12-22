@@ -43,10 +43,12 @@ jobs:
           xcodebuild build -project CaptureTest.xcodeproj -scheme CaptureTest -configuration Debug \
             -destination 'platform=macOS,variant=Mac Catalyst' -derivedDataPath build-mac \
             CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= > catalyst.log 2>&1 || { grep -E 'error' catalyst.log | head -20; exit 1; }
-      - name: 守りを外して、撮れることを確かめる
+      - name: 守りを外して、全部が撮れることを確かめる
         run: |
-          mkdir -p out/control; mkfifo ctl; ./capture-test-mac App/test.mp4 --no-protect < ctl > out/control/app.log 2>&1 & 
+          mkdir -p out/control; mkfifo ctl; ./capture-test-mac App/test.mp4 --no-protect < ctl > out/control/app.log 2>&1 &
           exec 3> ctl; sleep 9; screencapture -x out/control/native.png; echo quit >&3; exec 3>&-; sleep 2; rm -f ctl
+          open -n "$PWD/build-mac/Build/Products/Debug-maccatalyst/CaptureTest.app" --args -noProtect
+          sleep 9; screencapture -x out/control/catalyst.png; pkill -x CaptureTest; sleep 2
       - name: Mac 用アプリ（A・B・C・E）
         run: scripts/mac-probe.sh native ./capture-test-mac out/native
       - name: iPhone 用アプリを Mac で動かす（A〜F）
