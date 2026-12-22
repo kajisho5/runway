@@ -29,7 +29,7 @@
 | 4 | TestFlight で試す | 持ち主 | iPhone の TestFlight アプリ |
 | 5 | App Store の中身を自動で入れる | Claude | `templates/appstore/`（下の 4） |
 | 6 | 画面写真 | Claude | CI のシミュレーターで撮る（下の 5） |
-| 7 | ヘッダー動画・検索結果の画像（任意） | Claude | Python で SVG → rsvg-convert → ffmpeg（下の 6） |
+| 7 | 検索結果の画像（iOS 27 以降の検索では、これが画面写真の代わりに出る。必ず作る）・ヘッダー動画（任意） | Claude | Python で SVG → rsvg-convert → ffmpeg（下の 6） |
 | 8 | 手でしかできない項目（プライバシーの答えなど） | 持ち主 | 下の 4-3 |
 | 9 | 審査に出す | 持ち主 | 下の 7 |
 
@@ -60,7 +60,7 @@
 | 問い合わせ先 | 持ち主に聞く | サポートのページとプライバシーポリシーに公開される。0 の決まりのとおり、ここには書かない |
 | 公開のしかた | 手動でリリース | 審査を通っても、持ち主が押すまで並ばない |
 | 紹介ページ・プライバシーポリシー・サポートのページ | 3つとも作る（日・英） | App Store に URL が必須。置き場所は `kajisho5/tower` の決まりに従う |
-| ストアの画像 | 見出し入りの5枚（日・英） | `docs/notes/store-slides.md` |
+| ストアの画像 | 検索結果の画像と、見出し入りの5枚（日・英） | `docs/notes/store-slides.md` |
 | ウィジェット・フロート表示 | 要るかを聞く | `docs/notes/widget-clock.md`、`docs/notes/float-pip.md` |
 
 ### 3-0-1. 作り方の資料（要るときだけ読む）
@@ -70,7 +70,7 @@
 | `docs/notes/widget-clock.md` | ウィジェットに秒まで動く時計を出す |
 | `docs/notes/float-pip.md` | ほかのアプリの上に小窓で出す（ピクチャ・イン・ピクチャ） |
 | `docs/notes/iphone-duo.md` | iPhone Duo の折り目をよける並べ方と、CI での撮り方 |
-| `docs/notes/store-slides.md` | App Store の画像を見出し入りで作る |
+| `docs/notes/store-slides.md` | App Store の画像：作る順番、必要な大きさ、見せ方の決まり、作り方、公開したあとの出し分け |
 | `docs/notes/upload-errors.md` | Apple から「ビルドに問題があります」のメールが来たとき |
 
 新しいことが分かったら、ここに資料を足して表に1行書く。playbook 本体は長くしない。
@@ -105,6 +105,7 @@
 - 「このバージョンの新機能」は、最初のバージョンでは送れない（2つ目から）。
 - Apple Watch の画面写真は、決まった大きさ（例 416×496）で、透明（アルファ）を取りのぞいてから送る。
 - 主な言語は English (U.S.)、日本語も入れる。
+- **年齢区分の質問は増えることがある。** 2026-11-16 に、位置情報の共有（`sharedLocation`）と、出会い・交際（`datingAndRelationships`）が増えた。新しく出すときも更新のときも回答が要り、公開中のアプリも全部、2027-01-12 までに答える必要がある（[Apple の告知](https://developer.apple.com/news/?id=yxkh08us)）。`asc.py` とひな形には入れてある。アプリのリポにコピー済みの `listing.json` は自動では変わらないので、そちらにも2行足す。
 
 ### 4-2. 審査メモ
 4000 バイト以内。Mac など相手の機械がないと動かないアプリは、**アプリの中に「サンプルで試す」ボタンを付ける**（架空のデータで全部の画面を見られる）と審査が通りやすい。TwinKeys Remote はこれで通った。
@@ -120,10 +121,12 @@
 - CI（macOS ランナー）のシミュレーターで撮る。アプリに起動引数（TwinKeys：`-demo`、`-target qlab` など）で見本のデータを出す仕組みを作っておく。
 - 横向きで撮った画像は、向きを直してから使う（ffmpeg `transpose=2`）。
 - **iPad は横向きで撮る**（13 インチ：2752×2064）。縦向き（2064×2752）は、崩れていないかの確認用に撮り、App Store には出さない。大きさの一覧：https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/
-- App Store に必要な大きさ：iPhone 6.9 インチ（必須）・6.3 インチ、iPad 13 インチ、Apple Watch。
+- App Store に必要な大きさ：iPhone は 6.9 インチ（1320×2868）を作れば、必須の 6.3 インチは縮小した画像で補われる。iPad に対応するなら 13 インチ、Watch アプリがあるなら Apple Watch も必須。**iPhone Duo は 2027年4月から必須**（iOS 27.1 以降の SDK で作るアプリ）だが、runway からはまだ送れない。
+- 何枚目に何を見せるか、してはいけないことは `docs/notes/store-slides.md`。
 
-## 6. ヘッダー動画・検索結果の画像（任意、iOS 27 以降の App Store に出る）
+## 6. ヘッダー動画・検索結果の画像（iOS 27 以降の App Store に出る）
 
+- **検索結果の画像は必ず作る。** iOS 27 以降の検索では、登録してあると画面写真の代わりにこれが出る（[Apple の説明](https://developer.apple.com/app-store/asset-best-practices/#search-results)）。ヘッダーは任意。
 - 大きさ：ヘッダー 21:9（3840×1646）の画像か動画（5〜30 秒、音なしでくり返す）、検索結果 3:2（3840×2560）。値段・URL・©・ほかのストアのロゴは入れない。日本語・英語の両方。
 - 作り方：Python（標準ライブラリだけ）で SVG を書く → `rsvg-convert` で PNG → `ffmpeg` で H.264・30 fps・無音の AAC 付きの mp4。
 - 持ち主に気に入られた作り：「キーノート風」（黒い背景、短い大きな見出し、アプリの画面を大きく、1場面ずつ）。分かりにくいもの・地味なものは却下された。実物：TwinKeys の `design/appstore-creative/keynote.py`、設計 `docs/design-appstore-creative.md`。
