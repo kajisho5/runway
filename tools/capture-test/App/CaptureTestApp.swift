@@ -7,6 +7,9 @@ struct CaptureTestApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                #if targetEnvironment(simulator)
+                .onAppear { Experiment.shared.start() }
+                #endif
         }
     }
 }

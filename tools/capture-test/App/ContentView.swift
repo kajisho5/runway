@@ -10,7 +10,12 @@ struct ContentView: View {
     @State private var screenshotCount = 0
     @State private var showsWarning = false
 
+    #if targetEnvironment(simulator)
+    @StateObject private var experiment = Experiment.shared
+    private var isStopped: Bool { (isCaptured && stopsWhileCaptured) || experiment.stopped }
+    #else
     private var isStopped: Bool { isCaptured && stopsWhileCaptured }
+    #endif
 
     var body: some View {
         ScrollView {

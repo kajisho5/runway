@@ -38,7 +38,7 @@ jobs:
           grep -q '\*\* BUILD SUCCEEDED \*\*' build.log
       - name: 動かして画面写真を撮る
         timeout-minutes: 20
-        run: ./scripts/sim-shots.sh build/Build/Products/Debug-iphonesimulator/CaptureTest.app out
+        run: ./scripts/sim-probe.sh build/Build/Products/Debug-iphonesimulator/CaptureTest.app out
       - uses: actions/upload-artifact@v6
         if: always()
         with:

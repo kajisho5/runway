@@ -90,27 +90,105 @@ final class PlainVideoView: TestVideoView {
     override func setPlaying(_ isPlaying: Bool) { loop.setPlaying(isPlaying) }
 }
 
+// MARK: - B と C の共通部品
+
+/// preventsCapture を付けたレイヤーを1枚持ち、コマを渡して表示する。
+@MainActor
+final class ProtectedLayer {
+    let name: String
+    private let gravity: AVLayerVideoGravity
+    private let install: (AVSampleBufferDisplayLayer) -> Void
+    private(set) var layer: AVSampleBufferDisplayLayer
+    private var observers: [NSObjectProtocol] = []
+
+    init(name: String, gravity: AVLayerVideoGravity, install: @escaping (AVSampleBufferDisplayLayer) -> Void) {
+        self.name = name
+        self.gravity = gravity
+        self.install = install
+        layer = Self.makeLayer(gravity)
+        #if targetEnvironment(simulator)
+        observers.append(NotificationCenter.default.addObserver(
+            forName: Experiment.command, object: nil, queue: .main
+        ) { [weak self] note in
+            let command = note.object as? String
+            MainActor.assumeIsolated { self?.run(command ?? "") }
+        })
+        #endif
+    }
+
+    deinit { observers.forEach(NotificationCenter.default.removeObserver) }
+
+    private static func makeLayer(_ gravity: AVLayerVideoGravity) -> AVSampleBufferDisplayLayer {
+        let layer = AVSampleBufferDisplayLayer()
+        layer.videoGravity = gravity
+        layer.preventsCapture = TestOptions.protects
+        return layer
+    }
+
+    func attach() { install(layer) }
+
+    func recreate() {
+        let old = layer
+        layer = Self.makeLayer(gravity)
+        layer.frame = old.frame
+        install(layer)
+        old.removeFromSuperlayer()
+    }
+
+    func reapply() {
+        layer.preventsCapture = false
+        layer.preventsCapture = TestOptions.protects
+    }
+
+    func show(_ buffer: CVPixelBuffer) {
+        let renderer = layer.sampleBufferRenderer
+        // 裏に回ったあとなどは、いちど空にしないと次のコマを受け付けない
+        if renderer.status == .failed || renderer.requiresFlushToResumeDecoding {
+            #if targetEnvironment(simulator)
+            Experiment.shared.log("\(name) 要flush status=\(renderer.status.rawValue) requiresFlush=\(renderer.requiresFlushToResumeDecoding) error=\(String(describing: renderer.error)) prevents=\(layer.preventsCapture)")
+            switch Experiment.recovery {
+            case "recreate": recreate()
+            case "reapply": renderer.flush(); reapply()
+            default: renderer.flush()
+            }
+            #else
+            renderer.flush()
+            #endif
+        }
+        layer.enqueueNow(buffer)
+    }
+
+    #if targetEnvironment(simulator)
+    private func run(_ command: String) {
+        switch command {
+        case "flush": layer.sampleBufferRenderer.flush()
+        case "reapply": reapply()
+        case "recreate": recreate()
+        default: break
+        }
+        let r = layer.sampleBufferRenderer
+        Experiment.shared.log("\(name) \(command) 後 status=\(r.status.rawValue) requiresFlush=\(r.requiresFlushToResumeDecoding) prevents=\(layer.preventsCapture) contents=\(layer.contents == nil ? "なし" : "あり") sub=\(layer.sublayers?.count ?? 0)")
+    }
+    #endif
+}
+
 // MARK: - B 公開機能（preventsCapture）で直接表示
 
 /// 動画を1コマずつ取り出し、preventsCapture を付けたレイヤーに渡して表示する。
 final class DirectVideoView: TestVideoView {
-    override class var layerClass: AnyClass { AVSampleBufferDisplayLayer.self }
     private let loop = LoopingPlayer()
     private let output = AVPlayerItemVideoOutput(pixelBufferAttributes: [
         kCVPixelBufferPixelFormatTypeKey as String: Int(kCVPixelFormatType_32BGRA),
         kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any](),
     ])
     private var displayLink: CADisplayLink?
-
-    private var displayLayer: AVSampleBufferDisplayLayer {
-        guard let layer = layer as? AVSampleBufferDisplayLayer else { fatalError("AVSampleBufferDisplayLayer ではない") }
-        return layer
-    }
+    private var protected: ProtectedLayer?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        displayLayer.videoGravity = .resizeAspect
-        displayLayer.preventsCapture = TestOptions.protects
+        let protected = ProtectedLayer(name: "B", gravity: .resizeAspect) { [weak self] in self?.layer.addSublayer($0) }
+        self.protected = protected
+        protected.attach()
         loop.item.add(output)
     }
 
@@ -118,6 +196,14 @@ final class DirectVideoView: TestVideoView {
     required init?(coder: NSCoder) { fatalError("使わない") }
 
     override func setPlaying(_ isPlaying: Bool) { loop.setPlaying(isPlaying) }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        protected?.layer.frame = bounds
+        CATransaction.commit()
+    }
 
     /// 画面に出ている間だけ動かす（CADisplayLink は相手を持ち続けるので、外れたら必ず止める）。
     override func didMoveToWindow() {
@@ -134,7 +220,7 @@ final class DirectVideoView: TestVideoView {
         let time = output.itemTime(forHostTime: link.targetTimestamp)
         guard output.hasNewPixelBuffer(forItemTime: time),
               let buffer = output.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: nil) else { return }
-        displayLayer.show(buffer)
+        protected?.show(buffer)
     }
 }
 
@@ -143,16 +229,16 @@ final class DirectVideoView: TestVideoView {
 /// ふつうの動画を、preventsCapture を付けた黒いレイヤーで切り抜く。取り込みで黒いレイヤーが消えると、動画も一緒に消える。
 final class MaskedVideoView: TestVideoView {
     private let video = PlainVideoView(frame: .zero)
-    private let shield = AVSampleBufferDisplayLayer()
     private let blackFrame = CVPixelBuffer.opaqueBlack(width: 64, height: 36)
+    private var protected: ProtectedLayer?
     private var timer: Timer?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         addSubview(video)
-        shield.videoGravity = .resize
-        shield.preventsCapture = TestOptions.protects
-        layer.mask = shield
+        let protected = ProtectedLayer(name: "C", gravity: .resize) { [weak self] in self?.layer.mask = $0 }
+        self.protected = protected
+        protected.attach()
     }
 
     @available(*, unavailable)
@@ -165,9 +251,9 @@ final class MaskedVideoView: TestVideoView {
         video.frame = bounds
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        shield.frame = bounds
+        protected?.layer.frame = bounds
         CATransaction.commit()
-        shield.show(blackFrame)
+        protected?.show(blackFrame)
     }
 
     /// 黒いコマが失われると画面からも動画が消えるので、出ている間は積み直す。
@@ -179,7 +265,7 @@ final class MaskedVideoView: TestVideoView {
         timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                self.shield.show(self.blackFrame)
+                self.protected?.show(self.blackFrame)
             }
         }
     }
@@ -248,7 +334,7 @@ final class SecureFieldVideoView: TestVideoView {
 // MARK: - 1コマをすぐに表示する
 
 extension AVSampleBufferDisplayLayer {
-    func show(_ buffer: CVPixelBuffer) {
+    func enqueueNow(_ buffer: CVPixelBuffer) {
         let timing = CMSampleTimingInfo(
             duration: .invalid,
             presentationTimeStamp: CMClockGetTime(CMClockGetHostTimeClock()),
@@ -266,10 +352,7 @@ extension AVSampleBufferDisplayLayer {
                 Unmanaged.passUnretained(kCFBooleanTrue).toOpaque()
             )
         }
-        let renderer = sampleBufferRenderer
-        // 裏に回ったあとなどは、いちど空にしないと次のコマを受け付けない
-        if renderer.status == .failed || renderer.requiresFlushToResumeDecoding { renderer.flush() }
-        renderer.enqueue(sample)
+        sampleBufferRenderer.enqueue(sample)
     }
 }
 
