@@ -12,13 +12,14 @@
 - 鍵（App Store Connect API キー、証明書）も Secrets にある。ファイル・ログ・コミットに出さない。
 - **審査に出すボタン（Add for Review → Submit for Review）は持ち主が押す。** 自動で出そうとすると Claude の安全チェックで止められた（2回）。準備は全部自動でやって、最後のボタンだけ手順を渡す。
 - 見本のデータに実在の名前を使わない（明らかに架空のものにする）。
-- 画面があるものは、設計書と絵（SVG→PNG）を見せて、承認をもらってから作る。
+- 画面があるものは、設計書と絵（SVG→PNG）を見せて、承認（「GO」か「おまかせ」）をもらってから作る。
+- **持ち主に頼む前に、runway の Actions でできないか確かめる。** 頼むのは、Apple が API を用意していない作業だけ。
 
 ## 1. 全体の流れ
 
 | 順番 | やること | 誰が | どこで |
 |---|---|---|---|
-| 1 | Bundle ID と App Store Connect のアプリを作る | 持ち主（iPhone の Safari） | 下の 3-1 |
+| 1 | Bundle ID を登録する（Claude）→ App Store Connect のアプリを作る（持ち主） | 両方 | 下の 3-1 |
 | 2 | アプリのリポジトリを runway の配布先に足す | Claude | runway の `repos.txt` → Actions「sync-secrets」 |
 | 3 | TestFlight に送るワークフローを置く | Claude | `templates/testflight.yml` をコピー |
 | 4 | TestFlight で試す | 持ち主 | iPhone の TestFlight アプリ |
@@ -70,10 +71,10 @@
 
 新しいことが分かったら、ここに資料を足して表に1行書く。playbook 本体は長くしない。
 
-### 3-1. Bundle ID とアプリの登録（持ち主が iPhone で）
-1. <https://developer.apple.com/account/resources/identifiers/list> →「＋」→「App IDs」→「App」→ 説明と Bundle ID（例 `io.github.kajisho5.<名前>`）→「Register」。Apple Watch アプリを付けるなら `<Bundle ID>.watchkitapp` も同じように作る。
-2. <https://appstoreconnect.apple.com/apps> →「＋」→「新規 App」→ プラットフォーム・名前・主な言語・Bundle ID・SKU →「作成」。
-3. 出てきた Apple ID（数字）を Claude に教える。
+### 3-1. Bundle ID とアプリの登録
+1. （Claude）runway の Actions「apple-bundle-id」を、Bundle ID（例 `io.github.kajisho5.<名前>`）・名前・platform を入れて実行する。Apple Watch アプリを付けるなら `<Bundle ID>.watchkitapp` も同じように実行する。持ち主には頼まない。
+2. （持ち主が iPhone の Safari で。Apple が API での作成を許していないため）<https://appstoreconnect.apple.com/apps> →「＋」→「新規 App」→ プラットフォーム・名前・主な言語・Bundle ID・SKU →「作成」。
+3. （持ち主）出てきた Apple ID（数字）を Claude に教える。
 
 ### 3-2. runway につなぐ（Claude）
 - runway の `repos.txt` にアプリのリポジトリを1行足して push → Actions「sync-secrets」を動かす（Secrets がアプリのリポジトリにコピーされる）。
@@ -145,6 +146,8 @@
 - Mac（App Store 外で配る）：runway の `mac-notarize.yml` で Developer ID の署名と公証。TwinKeys は `VERSION` ファイルを変えて main に入れると、ビルド・公証・GitHub のリリースまで自動（`release.yml`）。
 - Windows：TwinKeys は CI で Microsoft Store 用の MSIX を作る（`windows.yml`、`docs/windows-store-submit.md`）。Microsoft の開発者登録は個人なら無料。
 - Windows（Store 外で配る exe / msi）：runway の `windows-sign.yml` で SignPath に署名を頼む。雛形は `templates/windows-sign.yml`。
+- Windows（動作の確認）：`.bat` や exe は、渡す前に runway の `windows-check.yml` で実際に動かす。記録と画面写真が artifact に残る。雛形は `templates/windows-check.yml`。公開リポなら、雛形を置かなくても runway の Actions「windows-check」に `repo` と `command` を入れて動かせる。
+  - **確かめられないこと**：PowerPoint など Office が要るもの、Windows 11 だけの設定（ランナーは Windows Server）、管理者の確認画面（ランナーは最初から管理者）、つないだ機器。持ち主に渡すときに「未確認」と書く。
 
 ### 8-1. SignPath で署名するときの決まり（2026年12月に公式ページで確認）
 
