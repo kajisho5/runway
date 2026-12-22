@@ -1,4 +1,4 @@
-# 検証用アプリ（tools/capture-test）をシミュレーターでビルドして動かし、画面写真を残す。
+# 検証用アプリ（tools/capture-test）を、Mac と、いろいろな iOS のシミュレーターで確かめる。
 name: tool-capture-test
 
 on:
@@ -16,34 +16,78 @@ concurrency:
   group: tool-capture-test-${{ github.ref }}
   cancel-in-progress: true
 
+defaults:
+  run:
+    working-directory: tools/capture-test
+
 jobs:
-  sim:
-    runs-on: xcode-27
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-15, xcode: "26.3" }
+          - { runner: macos-26, xcode: "26.6" }
+          - { runner: xcode-27, xcode: "27.2" }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
-    defaults:
-      run:
-        working-directory: tools/capture-test
     steps:
       - uses: actions/checkout@v6
-      - name: プロジェクトを作る
-        run: |
-          sudo xcode-select -s /Applications/Xcode_27.2.app/Contents/Developer
-          brew install xcodegen
-          xcodegen generate
-      - name: シミュレーター向けにビルドする
+      - name: ビルドする
         run: |
           set -o pipefail
-          xcodebuild build -project CaptureTest.xcodeproj -scheme CaptureTest -configuration Debug -sdk iphonesimulator \
-            -derivedDataPath build CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= | tee build.log | grep -E '(error|warning: |\*\* )' || true
-          grep -q '\*\* BUILD SUCCEEDED \*\*' build.log
-      - name: 動かして画面写真を撮る
-        timeout-minutes: 20
-        run: ./scripts/sim-shots.sh build/Build/Products/Debug-iphonesimulator/CaptureTest.app out
+          sudo xcode-select -s "/Applications/Xcode_${{ matrix.xcode }}.app/Contents/Developer"
+          swiftc -swift-version 5 -O -o capture-test-mac Mac/main.swift
+          swiftc -swift-version 5 -O -o grab Mac/grab.swift
+          brew install xcodegen
+          CATALYST=YES xcodegen generate
+          xcodebuild build -project CaptureTest.xcodeproj -scheme CaptureTest -configuration Debug \
+            -destination 'platform=macOS,variant=Mac Catalyst' -derivedDataPath build-mac \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= > catalyst.log 2>&1 || { grep -E 'error' catalyst.log | head -20; exit 1; }
+      - name: 守りを外して、撮れることを確かめる
+        run: |
+          mkdir -p out/control; mkfifo ctl; ./capture-test-mac App/test.mp4 --no-protect < ctl > out/control/app.log 2>&1 & 
+          exec 3> ctl; sleep 9; screencapture -x out/control/native.png; echo quit >&3; exec 3>&-; sleep 2; rm -f ctl
+      - name: Mac 用アプリ（A・B・C・E）
+        run: scripts/mac-probe.sh native ./capture-test-mac out/native
+      - name: iPhone 用アプリを Mac で動かす（A〜F）
+        run: scripts/mac-probe.sh catalyst "$PWD/build-mac/Build/Products/Debug-maccatalyst/CaptureTest.app" out/catalyst
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: capture-test-shots
+          name: mac-${{ matrix.runner }}
           path: |
             tools/capture-test/out
-            tools/capture-test/build.log
+            tools/capture-test/catalyst.log
+          if-no-files-found: ignore
+
+  sim:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-15, xcode: "26.3", set: '"18.6 iphone" "18.6 ipad" "26.1 iphone"' }
+          - { runner: macos-26, xcode: "26.6", set: '"26.5 iphone" "26.5 ipad"' }
+          - { runner: xcode-27, xcode: "27.2", set: '"27.2 iphone" "27.2 ipad" "27.0 iphone"' }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+      - name: ビルドする
+        run: |
+          sudo xcode-select -s "/Applications/Xcode_${{ matrix.xcode }}.app/Contents/Developer"
+          find "/Applications/Xcode_${{ matrix.xcode }}.app/Contents" -maxdepth 3 -name '*.app' | head -20
+          brew install xcodegen
+          xcodegen generate
+          xcodebuild build-for-testing -project CaptureTest.xcodeproj -scheme CaptureTest -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= > build.log 2>&1 || { grep -E 'error' build.log | head -20; exit 1; }
+          grep -E 'warning: ' build.log | sort -u | head
+      - name: 動かして撮る
+        run: scripts/sim-matrix.sh out ${{ matrix.set }}
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: sim-${{ matrix.runner }}
+          path: tools/capture-test/out
           if-no-files-found: ignore

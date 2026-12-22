@@ -1,6 +1,6 @@
 # XcodeGen: `xcodegen generate` で CaptureTest.xcodeproj を作る（.xcodeproj はコミットしない）。
 # 動画がスクリーンショットと画面収録に写るかを確かめる、検証用アプリ。
-# 新しいアプリの登録は API で作れないので、未公開のまま止まっている「現場時計」の TestFlight の枠を借りる（番号は 1.0.1。確認が終わったので、送ったビルドは期限切れにした）。
+# 新しいアプリの登録は API で作れないので、未公開のまま止まっている「現場時計」の TestFlight の枠を借りる（番号は 1.0.1。確認が終わったら期限切れにする）。
 name: CaptureTest
 options:
   bundleIdPrefix: com.seventhwell
@@ -30,10 +30,35 @@ targets:
         LSRequiresIPhoneOS: true
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         ITSAppUsesNonExemptEncryption: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.seventhwell.GenbaTokei
         PRODUCT_NAME: CaptureTest
-        TARGETED_DEVICE_FAMILY: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        # Mac で確かめるときだけ CATALYST=YES を付けて xcodegen する（配信には使わない）
+        SUPPORTS_MACCATALYST: ${CATALYST}
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  CaptureTestUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: CaptureTest
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.seventhwell.GenbaTokei.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1,2"
+schemes:
+  CaptureTest:
+    build:
+      targets:
+        CaptureTest: all
+        CaptureTestUITests: [test]
+    test:
+      targets: [CaptureTestUITests]
+    archive:
+      config: Release

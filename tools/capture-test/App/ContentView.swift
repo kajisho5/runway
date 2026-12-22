@@ -5,7 +5,6 @@ struct ContentView: View {
     @Environment(\.isSceneCaptured) private var isCaptured
     @Environment(\.scenePhase) private var scenePhase
     @ObservedObject private var log = EventLog.shared
-    @State private var isStopped = false
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: 3)
 
@@ -18,14 +17,13 @@ struct ContentView: View {
                 }
                 record
             }
+            .frame(maxWidth: 720, alignment: .leading)
             .padding(.horizontal, 18)
             .padding(.vertical, 12)
+            .frame(maxWidth: .infinity)
         }
         .background(Color(red: 0.07, green: 0.08, blue: 0.09))
         .preferredColorScheme(.dark)
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.userDidTakeScreenshotNotification)) { _ in
-            log.add("スクリーンショットの通知")
-        }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active: log.add("画面に出た")
@@ -33,48 +31,50 @@ struct ContentView: View {
             default: break
             }
         }
-        .onChange(of: isCaptured) { _, captured in
-            log.add(captured ? "収録を検知" : "収録が終わった")
-        }
-        // 収録を検知しても3秒はそのまま流し、写るかどうかを見る。そのあと止める。
-        .task(id: isCaptured) {
-            guard isCaptured else {
-                isStopped = false
-                return
-            }
-            try? await Task.sleep(for: .seconds(3))
-            if !Task.isCancelled {
-                isStopped = true
-                log.add("動画を止めた")
+        // 今回は止めずに流し続ける。収録パネルが開いている間の音と映像がどうなるかを見るため。
+        .onChange(of: isCaptured, initial: true) { wasCaptured, isCaptured in
+            if isCaptured {
+                log.add("収録を検知")
+                SecondsPlayer.shared.start()
+            } else if wasCaptured {
+                log.add("収録が終わった、または一時停止")
             }
         }
     }
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("写らない動画テスト 2")
+            Text("写らない動画テスト 3")
                 .font(.title2.bold())
             VStack(alignment: .leading, spacing: 4) {
-                Text("1. このままスクリーンショット")
-                Text("2. 画面収録を6秒ほどして止め、もう1枚")
-                Text("3. 写真アプリで収録を再生し、戻ってもう1枚")
+                ForEach(Array(steps.enumerated()), id: \.offset) { Text("\($0.offset + 1). \($0.element)") }
             }
             .font(.subheadline)
             .foregroundStyle(.secondary)
         }
     }
 
+    private var steps: [String] {
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            [
+                "画面収録を始めて、10秒たったら止める",
+                "ホーム画面に戻って、もう一度このアプリを開く",
+                "スクリーンショットを1枚撮る",
+            ]
+        } else {
+            [
+                "画面収録を始める",
+                "5秒たったら、画面の一番上の黒いところを押す",
+                "大きく開いたまま5秒待ち、下のほうを押して閉じる",
+                "5秒たったら収録を止める",
+            ]
+        }
+    }
+
     private func tile(_ method: DisplayMethod) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            ZStack {
-                TestVideo(method: method, isPlaying: !isStopped)
-                if isStopped {
-                    Color.black
-                    Text("収録中は停止")
-                        .font(.caption)
-                }
-            }
-            .aspectRatio(16 / 9, contentMode: .fit)
+            TestVideo(method: method, isPlaying: true)
+                .aspectRatio(16 / 9, contentMode: .fit)
             Text(method.rawValue).font(.headline)
             Text(method.title).font(.caption).foregroundStyle(.secondary)
         }
@@ -87,6 +87,7 @@ struct ContentView: View {
             Text("記録").font(.headline)
             Text("再開が必要：\(counts(log.flushes, ["B", "C", "E", "F"]))")
             Text("作り直し：\(counts(log.rebuilds, ["E", "F"]))")
+            Text("スクリーンショットの通知：\(log.screenshotSummary)")
             VStack(alignment: .leading, spacing: 3) {
                 ForEach(Array(log.lines.enumerated()), id: \.offset) { Text($0.element) }
             }

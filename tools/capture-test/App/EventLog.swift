@@ -8,10 +8,35 @@ final class EventLog: ObservableObject {
     @Published private(set) var lines: [String] = []
     @Published private(set) var flushes: [String: Int] = [:]
     @Published private(set) var rebuilds: [String: Int] = [:]
+    /// 画面の部品とは別に、通知をここで1つだけ受け取る。1回の撮影で iOS が何回出しているかを数えるため。
+    @Published private(set) var screenshotTimes: [Date] = []
     private var lastFlushLine: [String: Date] = [:]
+    private var observers: [NSObjectProtocol] = []
 
     private init() {
         lines = ["\(Self.time()) 起動 iOS \(UIDevice.current.systemVersion) \(Self.model)"]
+        observe(UIApplication.userDidTakeScreenshotNotification) { log in
+            log.screenshotTimes.append(.now)
+            log.add("スクリーンショットの通知")
+        }
+        observe(UIScreen.didConnectNotification) { $0.add("外部の画面がつながった") }
+        observe(UIScreen.didDisconnectNotification) { $0.add("外部の画面が外れた") }
+    }
+
+    private func observe(_ name: Notification.Name, _ handle: @escaping @MainActor (EventLog) -> Void) {
+        observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                handle(self)
+            }
+        })
+    }
+
+    /// 直前の通知との間隔（秒）。
+    var screenshotSummary: String {
+        guard screenshotTimes.count > 1 else { return "\(screenshotTimes.count)回" }
+        let gap = screenshotTimes[screenshotTimes.count - 1].timeIntervalSince(screenshotTimes[screenshotTimes.count - 2])
+        return "\(screenshotTimes.count)回（直前との間隔 \(gap.formatted(.number.precision(.fractionLength(4))))秒）"
     }
 
     func add(_ text: String) {

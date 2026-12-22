@@ -1,4 +1,9 @@
-CaptureTest.xcodeproj/
 App/Info.plist
+CaptureTest.xcodeproj/
+build-mac/
 build/
+capture-test-mac
+catalyst.log
+ctl
+grab
 out/
