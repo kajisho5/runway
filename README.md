@@ -21,6 +21,7 @@
 .github/workflows/apple-signing.yml     共有証明書の用意・確認（runway の Actions から手動実行）
 .github/workflows/mac-notarize.yml      Mac 向けプラグイン/アプリのビルド → Developer ID 署名 → 公証 → dmg/zip
 .github/workflows/windows-sign.yml      Windows の exe / msi を SignPath で署名（アプリ側から呼ぶ。承認は持ち主が SignPath の画面で押す）
+.github/workflows/windows-check.yml     Windows の .bat / exe を実際に動かして、記録と画面写真を残す（アプリ側から呼ぶ。手動実行も可）
 .github/workflows/sync-secrets.yml      runway の Secrets を repos.txt の全リポへコピー
 .github/workflows/testflight-check.yml  「TestFlight に出ない」ときの点検と自動修正（runway の Actions から手動実行）
 .github/workflows/selfcheck.yml         runway 自身の整合性チェック
@@ -34,6 +35,7 @@ repos.txt                               Secrets の配布先
 templates/testflight.yml                iPhone 等のアプリ側に置くワークフローの雛形
 templates/mac-plugin.yml                Mac 向けプラグイン（VST3 / AU）側に置くワークフローの雛形
 templates/windows-sign.yml              Windows の署名をするアプリ側に置くワークフローの雛形
+templates/windows-check.yml             Windows での動作確認をするアプリ側に置くワークフローの雛形
 templates/windows/                      SignPath の artifact 設定の見本、Code signing policy の雛形
 tools/untint/ + .github/workflows/tool-untint.yml  小さな Mac ツール「色戻し」（外部機器接続後の画面の黄ばみを再起動なしで戻す）。main に push すると署名・公証済み zip を作る
 ```

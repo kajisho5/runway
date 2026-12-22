@@ -1,0 +1,208 @@
+# Windows 向けの .bat・exe を GitHub の Windows で実際に動かして確かめる共通ワークフロー。
+# 使い方は templates/windows-check.yml、確かめられないことは docs/playbook.md の「8. Mac アプリ・Windows アプリ」。
+#
+# 流れ：.bat の文字コードと改行を点検 → 準備（setup）→ command を実行 → 終了コードとできたファイルを確認
+#       → 記録（log.txt）と画面写真を artifact に残す
+name: windows-check
+
+on:
+  workflow_call:
+    inputs:
+      command:
+        description: "動かすコマンド（cmd の書き方。例: tools\\convert.bat sample.pptx）。空なら .bat の点検だけ"
+        type: string
+        default: ""
+      setup:
+        description: "先に実行する準備（PowerShell。ビルドや見本ファイルの用意）"
+        type: string
+        default: ""
+      artifact:
+        description: "前のジョブで上げた artifact の名前（リポの直下に展開する。空なら使わない）"
+        type: string
+        default: ""
+      expect-files:
+        description: "実行後にあるはずのファイル（1行に1つ）"
+        type: string
+        default: ""
+      gui:
+        description: "画面を開いたままのアプリか（seconds 秒後も動いていれば合格にして閉じる）"
+        type: boolean
+        default: false
+      seconds:
+        description: "待つ最大の秒数"
+        type: number
+        default: 60
+      bat-glob:
+        description: "文字コードと改行を点検する .bat の場所"
+        type: string
+        default: "**/*.bat"
+      name:
+        description: "記録を入れる artifact の名前"
+        type: string
+        default: windows-check
+  workflow_dispatch:
+    inputs:
+      repo:
+        description: "確かめるリポ（公開リポだけ。例: kajisho5/my-app）"
+        type: string
+        required: true
+      ref:
+        description: "ブランチ・タグ・コミット（空なら既定のブランチ）"
+        type: string
+        default: ""
+      command:
+        description: "動かすコマンド（空なら .bat の点検だけ）"
+        type: string
+        default: ""
+      setup:
+        description: "先に実行する準備（PowerShell）"
+        type: string
+        default: ""
+      expect-files:
+        description: "実行後にあるはずのファイル（1行に1つ）"
+        type: string
+        default: ""
+      gui:
+        description: "画面を開いたままのアプリか"
+        type: boolean
+        default: false
+      seconds:
+        description: "待つ最大の秒数"
+        type: number
+        default: 60
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: 改行を変えずに取り出す設定
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v6
+        with:
+          repository: ${{ inputs.repo || github.repository }}
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - name: .bat の文字コードと改行を点検
+        shell: python
+        env:
+          PYTHONUTF8: "1"
+          BAT_GLOB: ${{ inputs.bat-glob || '**/*.bat' }}
+        run: |
+          import glob, os, re, sys
+          bad = 0
+          files = [f for f in glob.glob(os.environ["BAT_GLOB"], recursive=True) if "node_modules" not in f]
+          for f in files:
+              b = open(f, "rb").read()
+              errs = []
+              if re.search(rb"(?<!\r)\n", b):
+                  errs.append("改行が LF です（CRLF にする）")
+              if b.startswith(b"\xef\xbb\xbf"):
+                  errs.append("先頭に BOM があります（1行目が失敗する）")
+              if not b.isascii() and not re.search(rb"chcp\s+65001", b):
+                  try:
+                      b.decode("utf-8")
+                      errs.append("日本語が UTF-8 です（Shift-JIS にするか、chcp 65001 を入れる）")
+                  except UnicodeDecodeError:
+                      try:
+                          b.decode("cp932")
+                      except UnicodeDecodeError:
+                          errs.append("日本語が Shift-JIS でも UTF-8 でもありません")
+              for e in errs:
+                  print(f"::error file={f}::{e}")
+              bad += bool(errs)
+              print(("NG " if errs else "OK ") + f)
+          print(f"点検した .bat：{len(files)} 件、問題あり：{bad} 件")
+          sys.exit(1 if bad else 0)
+      - if: inputs.artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ inputs.artifact }}
+      - name: 準備
+        if: inputs.setup
+        env:
+          SETUP: ${{ inputs.setup }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-Content -Path "$env:RUNNER_TEMP\setup.ps1" -Value $env:SETUP -Encoding utf8BOM
+          & "$env:RUNNER_TEMP\setup.ps1"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: 動かす
+        if: inputs.command
+        shell: python
+        env:
+          PYTHONUTF8: "1"
+          COMMAND: ${{ inputs.command }}
+          EXPECT: ${{ inputs.expect-files }}
+          GUI: ${{ inputs.gui }}
+          SECONDS_MAX: ${{ inputs.seconds }}
+        run: |
+          import os, subprocess, sys, time
+          cmd, gui, limit = os.environ["COMMAND"], os.environ["GUI"] == "true", float(os.environ["SECONDS_MAX"])
+          out = os.path.join(os.environ["RUNNER_TEMP"], "windows-check")
+          os.makedirs(out, exist_ok=True)
+
+          def shot(name):
+              path = os.path.join(out, name)
+              ps = ("Add-Type -AssemblyName System.Windows.Forms,System.Drawing;"
+                    "$b=[System.Windows.Forms.SystemInformation]::VirtualScreen;"
+                    "$i=New-Object System.Drawing.Bitmap $b.Width,$b.Height;"
+                    "[System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size);"
+                    f"$i.Save('{path}')")
+              r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True)
+              if r.returncode or not os.path.exists(path):
+                  print(f"::warning::画面写真 {name} を撮れませんでした")
+
+          log = os.path.join(out, "log.txt")
+          errs = []
+          with open(log, "wb") as f:
+              # 日本語の Windows と同じ文字コード（932）で動かす。pause で止まらないよう入力は空にする
+              p = subprocess.Popen(f'cmd.exe /d /s /c "chcp 932 >nul & {cmd}"', stdin=subprocess.DEVNULL,
+                                   stdout=f, stderr=subprocess.STDOUT)
+              start = time.time()
+              try:
+                  p.wait(min(5, limit))
+              except subprocess.TimeoutExpired:
+                  shot("1-start.png")
+                  try:
+                      p.wait(max(0.1, limit - (time.time() - start)))
+                  except subprocess.TimeoutExpired:
+                      pass
+              running = p.poll() is None
+              shot("2-end.png")
+              if running:
+                  subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True)
+                  p.wait(30)
+                  if not gui:
+                      errs.append(f"{limit:.0f} 秒たっても終わりませんでした")
+              elif p.returncode:
+                  errs.append(f"終了コードが {p.returncode} です")
+              elif gui:
+                  errs.append("画面を開いたままのはずのアプリが、すぐに終わりました")
+          for name in filter(None, (x.strip() for x in os.environ["EXPECT"].splitlines())):
+              if not os.path.exists(name):
+                  errs.append(f"できるはずのファイルがありません: {name}")
+          raw = open(log, "rb").read()
+          try:
+              text = raw.decode("utf-8")
+          except UnicodeDecodeError:
+              text = raw.decode("cp932", "replace")
+          open(log, "w", encoding="utf-8").write(text)
+          print(text)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as s:
+              s.write(f"## Windows での確認：{'失敗' if errs else '合格'}\n\n`{cmd}`\n\n")
+              s.write("".join(f"- {e}\n" for e in errs))
+              s.write("\n記録と画面写真は、この実行の Artifacts にあります。\n")
+          for e in errs:
+              print(f"::error::{e}")
+          sys.exit(1 if errs else 0)
+      - name: 記録を残す
+        if: always() && inputs.command
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ inputs.name || 'windows-check' }}
+          path: ${{ runner.temp }}/windows-check
+          if-no-files-found: warn

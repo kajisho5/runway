@@ -1,0 +1,29 @@
+# アプリ側リポに .github/workflows/windows-check.yml として置く雛形。
+# .bat や exe を GitHub の Windows で実際に動かし、記録と画面写真を残す。
+name: windows-check
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # --- 例1: .bat（終わるまで待ち、終了コードとできたファイルを見る） ---
+  bat:
+    uses: kajisho5/runway/.github/workflows/windows-check.yml@main
+    with:
+      setup: Set-Content sample.txt "otter"        # 見本のファイルを用意（架空の中身にする）
+      command: tools\convert.bat sample.txt
+      expect-files: sample_out.txt
+
+  # --- 例2: 画面のあるアプリ（20秒後も動いていれば合格。画面写真が残る） ---
+  # app:
+  #   needs: build                                 # exe を artifact「unsigned」に上げるジョブ
+  #   uses: kajisho5/runway/.github/workflows/windows-check.yml@main
+  #   with:
+  #     artifact: unsigned
+  #     command: MyApp.exe
+  #     gui: true
+  #     seconds: 20
