@@ -49,7 +49,7 @@
 |---|---|---|
 | 作り方 | Swift＋SwiftUI で最初から作る | **Web の画面をアプリで包む作りにしない。** 審査の決まり 4.2（[最低限の機能](https://developer.apple.com/app-store/review/guidelines/#minimum-functionality)）で落とされるおそれがあり、onsec は公開の直前に全部作り直した |
 | 対応する端末 | iPhone と iPad。iPhone Duo（折りたたみ）も | Duo は `docs/notes/iphone-duo.md` |
-| 画面の向き | アプリごとに聞く | onsec は横が既定で、ボタンで縦にできる |
+| 画面の向き | iPad は聞かずに、横向きを基本にして縦向きも作る（上の 0）。iPhone はアプリごとに聞く | onsec は横が既定で、ボタンで縦にできる |
 | 画面の言葉 | 日本語と英語。端末の言語で自動で切り替える | ストアの説明文・画像・紹介ページも両方作る |
 | 値段 | アプリごとに聞く | onsec は買い切り100円、TwinKeys Remote も有料。広告とアプリ内課金はなし |
 | 配る国 | EU の27か国を外す | 理由は 2 のとおり。onsec は中国も外した |
