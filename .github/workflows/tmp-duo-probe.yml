@@ -1,0 +1,67 @@
+# 作業用（main には入れない）：iPhone Duo の枠と大きさを Apple の一覧から読む。読み取りだけで、何も変えない。
+name: tmp-duo-probe
+on:
+  push:
+    branches: [claude/duo-screenshots]
+    paths: [.github/workflows/tmp-duo-probe.yml]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet pyjwt cryptography
+      - env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+        run: |
+          cat > "$RUNNER_TEMP/probe.py" <<'PY'
+          import json, sys
+          sys.path.insert(0, "scripts")
+          import asc
+          _, body = asc.api("GET", "/v1/appAssetLibraryRefData")
+          print("一覧の件数", len(body["data"]))
+          ref = body["data"][0]["attributes"]
+          print("配列", {k: len(v or []) for k, v in ref.items()})
+          print("端末区分", json.dumps([d for d in ref["displayClasses"] if "DUO" in d["displayClassId"]]))
+          duo = [g for g in ref["placementProfileGroups"] if g.get("displayClassId") == "IPHONE_DUO"]
+          print("枠", json.dumps(duo))
+          ids = {g["placementProfileGroupId"] for g in duo}
+          specs = {s["specId"]: s for s in ref["imageSpecs"]}
+          for t in ref["placementTypes"]:
+              for m in t["specMappings"]:
+                  if m["placementGroupId"] in ids:
+                      print("種類", t["placementTypeId"], t["acceptsAssetCategories"], m["placementGroupId"])
+                      for i in m["specs"]:
+                          print("   ", i, json.dumps(specs.get(i) or "画像の一覧にない"))
+          for f in ref["features"]:
+              for p in f["placementPolicies"]:
+                  for l in p["groupLimits"]:
+                      if ids & set(l["groupIds"]):
+                          print("上限", f["featureId"], p["placementType"], sorted(ids & set(l["groupIds"])), l["maxCount"])
+          shot = next(t for t in ref["placementTypes"] if t["placementTypeId"] == "APP_SCREENSHOT")
+          cls = {g["placementProfileGroupId"]: (g.get("platform"), g.get("displayClassId")) for g in ref["placementProfileGroups"]}
+          print("スクリーンショットの枠", json.dumps({m["placementGroupId"]: cls.get(m["placementGroupId"]) for m in shot["specMappings"]}))
+          # App Store に出さない自分用アプリ（README に明記）に、試せる下書きのバージョンがあるか
+          aid, _ = asc.app_id("io.github.kajisho5.dialbox")
+          _, vs = asc.api("GET", f"/v1/apps/{aid}/appStoreVersions?limit=10")
+          for v in vs["data"]:
+              a = v["attributes"]
+              _, ls = asc.api("GET", f"/v1/appStoreVersions/{v['id']}/appStoreVersionLocalizations?limit=50")
+              print("バージョン", a.get("platform"), a.get("versionString"), a.get("appVersionState"), a.get("releaseType"), [x["attributes"]["locale"] for x in ls["data"]])
+              for x in ls["data"]:
+                  _, s = asc.api("GET", f"/v1/appStoreVersionLocalizations/{x['id']}/appScreenshotSets?limit=50")
+                  _, p = asc.api("GET", f"/v1/appStoreVersionLocalizations/{x['id']}/placements?limit=200")
+                  print("   ", x["attributes"]["locale"], "画面写真の組", len(s["data"]), "置き場所", len(p["data"]))
+          _, lib = asc.api("GET", f"/v1/apps/{aid}/assetLibrary")
+          _, im = asc.api("GET", f"/v1/appAssetLibraries/{lib['data']['id']}/images?limit=200")
+          print("ライブラリの画像", len(im["data"]))
+          PY
+          "$RUNNER_TEMP/venv/bin/python" "$RUNNER_TEMP/probe.py"
