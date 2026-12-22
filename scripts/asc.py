@@ -6,7 +6,9 @@ API のエンドポイントとフィールドは Apple の App Store Connect AP
   PATCH /v1/apps/{id}, GET /v1/apps/{id}/appInfos, GET/POST/PATCH /v1/appStoreVersions, PATCH /v1/appStoreVersionLocalizations,
   GET/PATCH /v1/appInfos/{id}/ageRatingDeclaration, POST/PATCH /v1/appStoreReviewDetails, GET /v1/apps/{id}/appPricePoints,
   POST /v1/appPriceSchedules, GET /v1/territories, POST /v2/appAvailabilities, POST /v1/appScreenshotSets,
-  POST/PATCH/DELETE /v1/appScreenshots, POST /v1/reviewSubmissions, POST /v1/reviewSubmissionItems, GET /v1/appInfos/{id}/appInfoLocalizations, PATCH /v1/appInfoLocalizations/{id},
+  POST/PATCH/DELETE /v1/appScreenshots, GET /v1/apps/{id}/assetLibrary, GET /v1/appAssetLibraryRefData, GET /v1/appAssetLibraries/{id}/images,
+  GET/POST/PATCH/DELETE /v1/appAssetLibraryImages, GET /v1/appStoreVersionLocalizations/{id}/placements, POST/DELETE /v1/appAssetLibraryPlacements,
+  POST /v1/appAssetLibraryPlacementOrderingRequests, POST /v1/reviewSubmissions, POST /v1/reviewSubmissionItems, GET /v1/appInfos/{id}/appInfoLocalizations, PATCH /v1/appInfoLocalizations/{id},
   GET/POST/PATCH /v1/betaGroups, GET /v1/betaGroups/{id}/betaTesters, POST /v1/betaTesters, POST /v1/betaTesterInvitations,
   GET /v1/builds/{id}/betaBuildLocalizations, POST/PATCH /v1/betaBuildLocalizations,
   GET/POST/DELETE /v1/certificates,
@@ -42,7 +44,8 @@ API のエンドポイントとフィールドは Apple の App Store Connect AP
                                            App Store に出す準備：説明文・キーワード・URL・カテゴリ・年齢区分（該当なし）・
                                            価格（無料）・配信地域（全地域）・審査用メモと連絡先・最新ビルドの選択（公開は手動）
   asc.py store-screenshots <bundle id> <version> <フォルダ>
-                                           フォルダ内の <表示種別>/*.png（例 APP_IPHONE_67/1.png）を入れ替えて登録
+                                           フォルダ内の <表示種別>/*.png（例 APP_IPHONE_67/1.png）を入れ替えて登録。
+                                           iPhone Duo は IPHONE_DUO/*.png（外側と内側を同じフォルダに入れる。名前の順に並ぶ）
   asc.py store-submit <bundle id> <version>
                                            審査に提出（App のプライバシーは API が無いので、Web で先に済ませておく）
   asc.py status <bundle id> <platform>     最新ビルドの処理・配信の状態と、テスターの状態を日本語で表示
@@ -1017,8 +1020,124 @@ def upload_file(url_ops, data):
             res.read()
 
 
+# アセットライブラリ：iPhone Duo の画面写真を入れる所。画面写真の組（appScreenshotSets）には Duo の表示種別が無い。
+# 画像をアプリごとのライブラリに上げて、各言語の枠に置く。出典：
+#   https://developer.apple.com/documentation/appstoreconnectapi/placing-assets-on-your-app-store-surfaces
+ASSET_USABLE = {"COMPLETE", "PREPARE_FOR_SUBMISSION", "READY_FOR_REVIEW", "WAITING_FOR_REVIEW", "IN_REVIEW", "ACCEPTED", "APPROVED"}
+
+
+def library_slot(display):
+    """端末の区分（例 IPHONE_DUO）の画面写真を置く枠を、Apple の一覧から読む。名前も大きさも決め打ちにしない（Apple の指示）。
+    返すもの：(枠の名前, {仕様の ID: (幅, 高さ)}, 置ける枚数)"""
+    q = urllib.parse.urlencode({"fields[appAssetLibraryRefData]": "features,placementProfileGroups,imageSpecs,placementTypes"})
+    _, body = api("GET", f"/v1/appAssetLibraryRefData?{q}")
+    ref = body["data"][0]["attributes"]
+    ids = {g["placementProfileGroupId"] for g in ref["placementProfileGroups"] if g.get("displayClassId") == display}
+    found = [m for t in ref["placementTypes"] if t["placementTypeId"] == "APP_SCREENSHOT"
+             for m in t["specMappings"] if m["placementGroupId"] in ids]
+    if len(found) != 1:
+        known = sorted({g.get("displayClassId") or "" for g in ref["placementProfileGroups"]})
+        die(f"「{display}」の画面写真の枠が 1 つに決まらない（{len(found)} 個）。フォルダの名前を確かめる。Apple の端末の区分：{', '.join(known)}")
+    group = found[0]["placementGroupId"]
+    dims = {x["specId"]: (x["dimensions"]["maxWidth"], x["dimensions"]["maxHeight"]) for x in ref["imageSpecs"]}
+    limits = [g["maxCount"] for f in ref["features"] if f["featureId"] == "APP_STORE_VERSIONS"
+              for p in f["placementPolicies"] if p["placementType"] == "APP_SCREENSHOT"
+              for g in p["groupLimits"] if group in g["groupIds"]]
+    if len(limits) != 1:
+        die(f"{group} に置ける枚数が Apple の一覧から読めない")
+    return group, {i: dims[i] for i in found[0]["specs"]}, limits[0]
+
+
+def library_files(display, path, files, sizes, limit):
+    """枚数・大きさ・透明を調べて [(ファイル名, 中身)] を返す。1 枚でも合わなければ、何も変えないうちに止める"""
+    if len(files) > limit:
+        die(f"{display}：{len(files)} 枚ある。置けるのは {limit} 枚まで（外側と内側の画面を合わせた数）")
+    out = []
+    for name in files:
+        with open(os.path.join(path, name), "rb") as f:
+            data = f.read()
+        if data[:8] != b"\x89PNG\r\n\x1a\n":
+            die(f"{display}/{name} は PNG ではない")
+        size = (int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big"))
+        if size not in sizes.values():
+            die(f"{display}/{name} は {size[0]}×{size[1]}。受け付ける大きさ：" + "、".join(f"{w}×{h}" for w, h in sorted(sizes.values())))
+        if data[25] in (4, 6):  # PNG の色の種類。4 と 6 は透明（アルファ）つき
+            die(f"{display}/{name} に透明（アルファ）が入っている。取りのぞいてから送る（例 ffmpeg -i in.png -pix_fmt rgb24 out.png）")
+        out.append((name, data))
+    return out
+
+
+def library_image(lib, display, name, data, sizes):
+    """画像をライブラリに上げ、Apple の処理が終わるまで待って ID を返す。同じ中身の画像がもうあれば、それを使う"""
+    ref = f"{display} {hashlib.md5(data).hexdigest()[:16]}"  # ライブラリの中で重ねられない名前。中身から決める
+    q = urllib.parse.urlencode({"filter[referenceName]": ref, "limit": 50})
+    _, body = api("GET", f"/v1/appAssetLibraries/{lib}/images?{q}")
+    iid = None
+    for o in body["data"]:
+        if o["attributes"].get("referenceName") != ref:
+            continue
+        if o["attributes"]["state"] in ("AWAITING_UPLOAD", "FAILED"):  # 前の実行が途中で止まった分・処理に失敗した分は上げ直す
+            api("DELETE", f"/v1/appAssetLibraryImages/{o['id']}")
+        else:
+            iid = o["id"]
+    if not iid:
+        _, res = api("POST", "/v1/appAssetLibraryImages", {"data": {"type": "appAssetLibraryImages",
+            "attributes": {"fileName": name, "fileSize": len(data), "category": "APP_SCREENSHOTS_AND_PREVIEWS", "referenceName": ref},
+            "relationships": {"assetLibrary": {"data": {"type": "appAssetLibraries", "id": lib}}}}})
+        iid = res["data"]["id"]
+        upload_file(res["data"]["attributes"]["uploadOperations"], data)
+        api("PATCH", f"/v1/appAssetLibraryImages/{iid}", {"data": {"type": "appAssetLibraryImages", "id": iid, "attributes": {"uploaded": True}}})
+    for _ in range(60):
+        _, body = api("GET", f"/v1/appAssetLibraryImages/{iid}")
+        a = body["data"]["attributes"]
+        if a["state"] in ASSET_USABLE:
+            if a.get("specId") not in sizes:
+                die(f"{display}/{name}：Apple が別の仕様（{a.get('specId')}）の画像と判断した")
+            return iid
+        if a["state"] not in ("AWAITING_UPLOAD", "UPLOAD_COMPLETE"):
+            die(f"{display}/{name}：この画像は使えない（状態 {a['state']}）{json.dumps(a.get('stateDetails'), ensure_ascii=False)}")
+        time.sleep(5)
+    die(f"{display}/{name}：5 分待っても Apple の処理が終わらない（状態 {a['state']}）。もう一度動かすと続きから始まる")
+
+
+def library_place(lid, group, images):
+    """この言語の枠を、images（画像の ID）の順に入れ替える。もう同じ並びなら何もせず False を返す"""
+    def placed():
+        q = urllib.parse.urlencode({"filter[placementType]": "APP_SCREENSHOT", "filter[placementGroup]": group,
+                                    "sort": "placementGroupPosition", "include": "image", "limit": 50})
+        _, body = api("GET", f"/v1/appStoreVersionLocalizations/{lid}/placements?{q}")
+        return [(o["id"], o["relationships"]["image"]["data"]["id"]) for o in body["data"]]
+    old = placed()
+    if [i for _, i in old] == images:
+        return False
+    for pid, _ in old:
+        api("DELETE", f"/v1/appAssetLibraryPlacements/{pid}")
+    loc = {"data": {"type": "appStoreVersionLocalizations", "id": lid}}
+    new = []
+    for i in images:
+        _, res = api("POST", "/v1/appAssetLibraryPlacements", {"data": {"type": "appAssetLibraryPlacements",
+            "attributes": {"placementType": "APP_SCREENSHOT", "placementGroup": group},
+            "relationships": {"image": {"data": {"type": "appAssetLibraryImages", "id": i}}, "appStoreVersionLocalization": loc}}})
+        new.append({"type": "appAssetLibraryPlacements", "id": res["data"]["id"]})
+    api("POST", "/v1/appAssetLibraryPlacementOrderingRequests", {"data": {"type": "appAssetLibraryPlacementOrderingRequests",
+        "attributes": {"placementGroup": group}, "relationships": {"orderedPlacements": {"data": new}, "appStoreVersionLocalization": loc}}})
+    if [i for _, i in placed()] != images:
+        die(f"{group}：入れたあとに読み直したら、枚数か並びが違っていた")
+    return True
+
+
 def cmd_store_screenshots(bundle_id, version, folder):
     meta_locale = os.environ.get("STORE_LOCALE", "ja")
+    # 「APP_」「IMESSAGE_」で始まらない名前（IPHONE_DUO）はアセットライブラリに入れる。合わない画像は、何も変えないうちにここで止める
+    library = {}
+    for display in sorted(os.listdir(folder)):
+        path = os.path.join(folder, display)
+        if display.startswith(("APP_", "IMESSAGE_")) or not os.path.isdir(path):
+            continue
+        files = sorted(f for f in os.listdir(path) if f.lower().endswith(".png"))
+        if files:
+            group, sizes, limit = library_slot(display)
+            library[display] = (group, sizes, library_files(display, path, files, sizes, limit))
     aid, _ = app_id(bundle_id)
     vid = store_version(aid, version)
     lid = version_localization(vid, meta_locale)
@@ -1027,7 +1146,7 @@ def cmd_store_screenshots(bundle_id, version, folder):
     for display in sorted(os.listdir(folder)):
         path = os.path.join(folder, display)
         files = sorted(f for f in os.listdir(path) if f.lower().endswith(".png")) if os.path.isdir(path) else []
-        if not files:
+        if not files or display in library:
             continue
         sid = existing.get(display)
         if sid:
@@ -1049,6 +1168,11 @@ def cmd_store_screenshots(bundle_id, version, folder):
             api("PATCH", f"/v1/appScreenshots/{shot['data']['id']}", {"data": {"type": "appScreenshots", "id": shot["data"]["id"],
                 "attributes": {"uploaded": True, "sourceFileChecksum": hashlib.md5(data).hexdigest()}}})
         print(f"{display}：{min(len(files), 10)} 枚を登録した")
+    for display, (group, sizes, shots) in library.items():
+        _, lib = api("GET", f"/v1/apps/{aid}/assetLibrary")
+        images = [library_image(lib["data"]["id"], display, name, data, sizes) for name, data in shots]
+        changed = library_place(lid, group, images)
+        print(f"{display}：{len(images)} 枚を登録した" if changed else f"{display}：もう同じ {len(images)} 枚が入っている")
 
 
 def cmd_store_submit(bundle_id, version):
