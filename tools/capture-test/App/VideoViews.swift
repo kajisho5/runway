@@ -2,21 +2,25 @@ import AVFoundation
 import SwiftUI
 import UIKit
 
-/// 動画の出し方。A が対策なしで、B〜D が画面の取り込みから守る方法。
+/// 動画の出し方。A が対策なしで、B〜F が画面の取り込みから守る方法。A〜D は 1.0.1 (9) と同じ。
 enum DisplayMethod: String, CaseIterable, Identifiable {
     case plain = "A"
     case direct = "B"
     case mask = "C"
     case secure = "D"
+    case rebuilt = "E"
+    case double = "F"
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .plain: "対策なし"
-        case .direct: "公開機能で直接表示"
-        case .mask: "公開機能をマスクに使う"
+        case .direct: "公開機能"
+        case .mask: "公開機能のマスク"
         case .secure: "パスワード欄方式"
+        case .rebuilt: "B＋作り直し"
+        case .double: "DとEの二重"
         }
     }
 }
@@ -24,13 +28,6 @@ enum DisplayMethod: String, CaseIterable, Identifiable {
 enum TestOptions {
     /// シミュレーターは preventsCapture を付けたレイヤーを描かない。画面の並びを CI で確かめるときだけ外す。
     static let protects = !ProcessInfo.processInfo.arguments.contains("-noProtect")
-
-    /// `-only B` のように起動すると、その方法だけを表示する（CI の撮影用）。
-    static var only: DisplayMethod? {
-        let arguments = ProcessInfo.processInfo.arguments
-        guard let index = arguments.firstIndex(of: "-only"), index + 1 < arguments.count else { return nil }
-        return DisplayMethod(rawValue: arguments[index + 1])
-    }
 }
 
 /// 同梱の架空の動画をくり返し再生する。
@@ -90,33 +87,72 @@ final class PlainVideoView: TestVideoView {
     override func setPlaying(_ isPlaying: Bool) { loop.setPlaying(isPlaying) }
 }
 
-// MARK: - B と C の共通部品
+// MARK: - 公開機能を使う方式の共通部品
 
 /// preventsCapture を付けたレイヤーを1枚持ち、コマを渡して表示する。
 @MainActor
 final class ProtectedLayer {
     let name: String
+    /// true なら、守りが外れるおそれのある場面でレイヤーを新しく作り直す。
+    private let rebuilds: Bool
     private let gravity: AVLayerVideoGravity
     private let install: (AVSampleBufferDisplayLayer) -> Void
     private(set) var layer: AVSampleBufferDisplayLayer
-    private var observers: [NSObjectProtocol] = []
+    private var lastBuffer: CVPixelBuffer?
+    private var observer: NSObjectProtocol?
 
-    init(name: String, gravity: AVLayerVideoGravity, install: @escaping (AVSampleBufferDisplayLayer) -> Void) {
+    init(
+        name: String, rebuilds: Bool, gravity: AVLayerVideoGravity,
+        install: @escaping (AVSampleBufferDisplayLayer) -> Void
+    ) {
         self.name = name
+        self.rebuilds = rebuilds
         self.gravity = gravity
         self.install = install
         layer = Self.makeLayer(gravity)
-        #if targetEnvironment(simulator)
-        observers.append(NotificationCenter.default.addObserver(
-            forName: Experiment.command, object: nil, queue: .main
-        ) { [weak self] note in
-            let command = note.object as? String
-            MainActor.assumeIsolated { self?.run(command ?? "") }
-        })
-        #endif
+        guard rebuilds else { return }
+        observer = NotificationCenter.default.addObserver(
+            forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.rebuild(reason: "戻った") }
+        }
     }
 
-    deinit { observers.forEach(NotificationCenter.default.removeObserver) }
+    deinit {
+        if let observer { NotificationCenter.default.removeObserver(observer) }
+    }
+
+    func attach() { install(layer) }
+
+    /// 新しいレイヤーに最後のコマを入れてから差し替える。古いレイヤーは同じタイミングで外す。
+    func rebuild(reason: String) {
+        guard rebuilds else { return }
+        let old = layer
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer = Self.makeLayer(gravity)
+        layer.frame = old.frame
+        if let lastBuffer { layer.enqueueNow(lastBuffer) }
+        install(layer)
+        old.removeFromSuperlayer()
+        CATransaction.commit()
+        EventLog.shared.rebuilt(name, reason: reason)
+    }
+
+    func show(_ buffer: CVPixelBuffer) {
+        lastBuffer = buffer
+        let renderer = layer.sampleBufferRenderer
+        // 裏に回ったあとなどは、いちど空にしないと次のコマを受け付けない
+        if renderer.status == .failed || renderer.requiresFlushToResumeDecoding {
+            EventLog.shared.flushed(name, detail: renderer.status == .failed ? "失敗" : "中断")
+            if rebuilds {
+                rebuild(reason: "再開")
+                return
+            }
+            renderer.flush()
+        }
+        layer.enqueueNow(buffer)
+    }
 
     private static func makeLayer(_ gravity: AVLayerVideoGravity) -> AVSampleBufferDisplayLayer {
         let layer = AVSampleBufferDisplayLayer()
@@ -124,57 +160,12 @@ final class ProtectedLayer {
         layer.preventsCapture = TestOptions.protects
         return layer
     }
-
-    func attach() { install(layer) }
-
-    func recreate() {
-        let old = layer
-        layer = Self.makeLayer(gravity)
-        layer.frame = old.frame
-        install(layer)
-        old.removeFromSuperlayer()
-    }
-
-    func reapply() {
-        layer.preventsCapture = false
-        layer.preventsCapture = TestOptions.protects
-    }
-
-    func show(_ buffer: CVPixelBuffer) {
-        let renderer = layer.sampleBufferRenderer
-        // 裏に回ったあとなどは、いちど空にしないと次のコマを受け付けない
-        if renderer.status == .failed || renderer.requiresFlushToResumeDecoding {
-            #if targetEnvironment(simulator)
-            Experiment.shared.log("\(name) 要flush status=\(renderer.status.rawValue) requiresFlush=\(renderer.requiresFlushToResumeDecoding) error=\(String(describing: renderer.error)) prevents=\(layer.preventsCapture)")
-            switch Experiment.recovery {
-            case "recreate": recreate()
-            case "reapply": renderer.flush(); reapply()
-            default: renderer.flush()
-            }
-            #else
-            renderer.flush()
-            #endif
-        }
-        layer.enqueueNow(buffer)
-    }
-
-    #if targetEnvironment(simulator)
-    private func run(_ command: String) {
-        switch command {
-        case "flush": layer.sampleBufferRenderer.flush()
-        case "reapply": reapply()
-        case "recreate": recreate()
-        default: break
-        }
-        let r = layer.sampleBufferRenderer
-        Experiment.shared.log("\(name) \(command) 後 status=\(r.status.rawValue) requiresFlush=\(r.requiresFlushToResumeDecoding) prevents=\(layer.preventsCapture) contents=\(layer.contents == nil ? "なし" : "あり") sub=\(layer.sublayers?.count ?? 0)")
-    }
-    #endif
 }
 
-// MARK: - B 公開機能（preventsCapture）で直接表示
+// MARK: - B・E 公開機能（preventsCapture）で直接表示
 
 /// 動画を1コマずつ取り出し、preventsCapture を付けたレイヤーに渡して表示する。
+/// E は、アプリに戻ったとき・収録の状態が変わったとき・表示の再開が必要なときに、レイヤーを作り直す。
 final class DirectVideoView: TestVideoView {
     private let loop = LoopingPlayer()
     private let output = AVPlayerItemVideoOutput(pixelBufferAttributes: [
@@ -184,12 +175,17 @@ final class DirectVideoView: TestVideoView {
     private var displayLink: CADisplayLink?
     private var protected: ProtectedLayer?
 
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        let protected = ProtectedLayer(name: "B", gravity: .resizeAspect) { [weak self] in self?.layer.addSublayer($0) }
+    init(name: String, rebuilds: Bool) {
+        super.init(frame: .zero)
+        let protected = ProtectedLayer(name: name, rebuilds: rebuilds, gravity: .resizeAspect) { [weak self] in
+            self?.layer.addSublayer($0)
+        }
         self.protected = protected
         protected.attach()
         loop.item.add(output)
+        registerForTraitChanges([UITraitSceneCaptureState.self]) { (view: DirectVideoView, _: UITraitCollection) in
+            view.protected?.rebuild(reason: "収録の変化")
+        }
     }
 
     @available(*, unavailable)
@@ -236,7 +232,9 @@ final class MaskedVideoView: TestVideoView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         addSubview(video)
-        let protected = ProtectedLayer(name: "C", gravity: .resize) { [weak self] in self?.layer.mask = $0 }
+        let protected = ProtectedLayer(name: "C", rebuilds: false, gravity: .resize) { [weak self] in
+            self?.layer.mask = $0
+        }
         self.protected = protected
         protected.attach()
     }
@@ -271,16 +269,16 @@ final class MaskedVideoView: TestVideoView {
     }
 }
 
-// MARK: - D パスワード欄方式
+// MARK: - D・F パスワード欄方式
 
 /// パスワード入力欄の中身がスクリーンショットに写らない性質を借りる。
 /// Apple が用意した使い方ではないので、OS の更新で効かなくなることがある。
 final class SecureFieldVideoView: TestVideoView {
-    private let video = PlainVideoView(frame: .zero)
+    private let video: TestVideoView
     private let field: UITextField
     private let canvas: UIView?
 
-    override init(frame: CGRect) {
+    init(video: TestVideoView) {
         let field = UITextField(frame: CGRect(x: 0, y: 0, width: 160, height: 40))
         field.isSecureTextEntry = TestOptions.protects
         var canvas = Self.findCanvas(in: field)
@@ -289,9 +287,10 @@ final class SecureFieldVideoView: TestVideoView {
             field.layoutIfNeeded()
             canvas = Self.findCanvas(in: field)
         }
+        self.video = video
         self.field = field
         self.canvas = canvas
-        super.init(frame: frame)
+        super.init(frame: .zero)
 
         guard let canvas else {
             let label = UILabel(frame: bounds)
@@ -383,9 +382,11 @@ struct TestVideo: UIViewRepresentable {
     func makeUIView(context: Context) -> TestVideoView {
         switch method {
         case .plain: PlainVideoView(frame: .zero)
-        case .direct: DirectVideoView(frame: .zero)
+        case .direct: DirectVideoView(name: "B", rebuilds: false)
         case .mask: MaskedVideoView(frame: .zero)
-        case .secure: SecureFieldVideoView(frame: .zero)
+        case .secure: SecureFieldVideoView(video: PlainVideoView(frame: .zero))
+        case .rebuilt: DirectVideoView(name: "E", rebuilds: true)
+        case .double: SecureFieldVideoView(video: DirectVideoView(name: "F", rebuilds: true))
         }
     }
 

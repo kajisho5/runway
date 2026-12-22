@@ -17,19 +17,26 @@ xcrun simctl boot "$UDID"
 xcrun simctl bootstatus "$UDID" -b
 xcrun simctl install "$UDID" "$APP"
 
-shoot() {  # 名前 起動引数...
-  local name="$1"; shift
-  xcrun simctl terminate "$UDID" "$ID" 2>/dev/null || true
-  xcrun simctl launch "$UDID" "$ID" "$@"
-  sleep 7
-  xcrun simctl io "$UDID" screenshot "$OUT/$name-1.png"
-  sleep 2
-  xcrun simctl io "$UDID" screenshot "$OUT/$name-2.png"
-  xcrun simctl spawn "$UDID" launchctl list | grep -q "$ID" || { echo "::error::$name でアプリが落ちた"; exit 1; }
-}
+shot() { xcrun simctl io "$UDID" screenshot "$OUT/$1.png"; }
+start() { xcrun simctl terminate "$UDID" "$ID" 2>/dev/null || true; xcrun simctl launch "$UDID" "$ID" "$@"; sleep 7; }
+alive() { xcrun simctl spawn "$UDID" launchctl list | grep -q "$ID" || { echo "::error::$1 でアプリが落ちた"; exit 1; }; }
 
-shoot four-plain -noProtect
-shoot four-protected
-shoot only-B -noProtect -only B
-shoot only-C -noProtect -only C
-shoot only-D -noProtect -only D
+start -noProtect
+shot plain-1; sleep 2; shot plain-2
+# 別のアプリに移って戻る。E と F は作り直しが動き、そのあとも動画が進むこと
+xcrun simctl launch "$UDID" com.apple.Preferences; sleep 5
+xcrun simctl launch "$UDID" "$ID"; sleep 4
+shot back-1; sleep 2; shot back-2
+alive plain
+
+start
+shot protected
+alive protected
+
+# 1回の撮影で通知が何回届くか（シミュレーターのメニューから撮る。操作の許可が無い環境では飛ばす）
+open -a Simulator --args -CurrentDeviceUDID "$UDID"; sleep 12
+if osascript -e 'tell application "System Events" to tell process "Simulator" to click menu item "Trigger Screenshot" of menu "Device" of menu bar 1'; then
+  sleep 6; shot trigger
+else
+  echo "::notice::メニューから撮れなかった"
+fi
