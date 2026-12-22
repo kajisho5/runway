@@ -2,7 +2,16 @@ import AVFoundation
 import SwiftUI
 import UIKit
 
-/// 動画の出し方。A が対策なしで、B〜F が画面の取り込みから守る方法。A〜D は 1.0.1 (9) と同じ。
+/// 動画の出し方。A が対策なしで、B〜F が画面の取り込みから守る方法。
+///
+/// 実機での結果（2026-12-23、iPhone・iOS 27.4。iPad と Mac は未確認）
+/// - A：写る。
+/// - B・C：はじめは写らない。別のアプリから戻ると表示がいったん失敗し、flush して再開したあとは写る。
+/// - D・E・F：スクリーンショットにも画面収録にも写らない。別のアプリから戻ったあとも同じ。
+///
+/// アプリに使うなら F。D は iOS の更新で、E は作り直しの漏れで効かなくなるおそれがあるので、重ねておく。
+/// 音は隠せないので、収録を検知したら止め、見る人が再生を押すまで再開しない。
+/// Dynamic Island の収録パネルが開いている間は、収録が一時停止して isSceneCaptured も false に戻る。
 enum DisplayMethod: String, CaseIterable, Identifiable {
     case plain = "A"
     case direct = "B"

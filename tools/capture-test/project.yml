@@ -1,6 +1,6 @@
 # XcodeGen: `xcodegen generate` で CaptureTest.xcodeproj を作る（.xcodeproj はコミットしない）。
 # 動画がスクリーンショットと画面収録に写るかを確かめる、検証用アプリ。
-# 新しいアプリの登録は API で作れないので、未公開のまま止まっている「現場時計」の TestFlight の枠を借りる（番号は 1.0.1。確認が終わったら期限切れにする）。
+# 新しいアプリの登録は API で作れないので、未公開のまま止まっている「現場時計」の TestFlight の枠を借りる（番号は 1.0.1。確認が終わったので、送ったビルドは期限切れにした）。
 name: CaptureTest
 options:
   bundleIdPrefix: com.seventhwell
