@@ -1,5 +1,6 @@
 # XcodeGen: `xcodegen generate` で CaptureTest.xcodeproj を作る（.xcodeproj はコミットしない）。
 # 動画がスクリーンショットと画面収録に写るかを確かめる、検証用アプリ。
+# 新しいアプリの登録は API で作れないので、未公開のまま止まっている「現場時計」の TestFlight の枠を借りる（番号は 1.0.1。確認が終わったら期限切れにする）。
 name: CaptureTest
 options:
   bundleIdPrefix: com.seventhwell
@@ -8,7 +9,7 @@ options:
   createIntermediateGroups: true
 settings:
   base:
-    MARKETING_VERSION: "0.0.1"
+    MARKETING_VERSION: "1.0.1"
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "5.0"
     CODE_SIGN_STYLE: Automatic
@@ -32,7 +33,7 @@ targets:
         ITSAppUsesNonExemptEncryption: false
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.seventhwell.capturetest
+        PRODUCT_BUNDLE_IDENTIFIER: com.seventhwell.GenbaTokei
         PRODUCT_NAME: CaptureTest
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

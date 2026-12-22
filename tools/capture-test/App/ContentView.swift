@@ -50,7 +50,7 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("写らない動画テスト")
                 .font(.title.bold())
-            Text("スクリーンショットか画面収録をして、A〜Dのどれが写ったかを写真アプリで見てください。")
+            Text("4つとも動いて見えたら、スクリーンショットと画面収録を試してください。写真アプリで、どれが写ったかを見ます。")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         }

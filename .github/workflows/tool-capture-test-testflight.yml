@@ -1,5 +1,5 @@
-# 検証用アプリ（tools/capture-test）を TestFlight に送る。
-# testflight-request.txt に1行足して push すると動く。App Store Connect のアプリ登録がまだなら、できるまで待ってから送る。
+# 検証用アプリ（tools/capture-test）を TestFlight に送る。testflight-request.txt に1行足して push すると動く。
+# 送り先は、未公開のまま止まっている「現場時計」の枠（新しいアプリの登録は API で作れないため）。
 name: tool-capture-test-testflight
 
 on:
@@ -10,41 +10,11 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: tool-capture-test-testflight
-  cancel-in-progress: true
-
 jobs:
-  wait-app:
-    name: アプリの登録を待つ
-    runs-on: ubuntu-latest
-    timeout-minutes: 350
-    steps:
-      - uses: actions/checkout@v6
-      - run: pip install --quiet pyjwt cryptography
-      - name: App Store Connect にアプリの登録ができるまで待つ（最大5時間半）
-        env:
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
-        run: |
-          for i in $(seq 1 330); do
-            if python3 scripts/asc.py next-build com.seventhwell.capturetest ios > result.txt 2>&1; then
-              echo "アプリの登録を確認した"
-              exit 0
-            fi
-            # 登録待ち以外の失敗（鍵の不備など）は、待たずに止める
-            grep -q 'のアプリが無い' result.txt || { cat result.txt; exit 1; }
-            sleep 60
-          done
-          echo "::error::5時間半待ったが、アプリの登録が無い"
-          exit 1
-
   ios:
-    needs: wait-app
     uses: kajisho5/runway/.github/workflows/apple-testflight.yml@main
     with:
-      bundle_id: com.seventhwell.capturetest
+      bundle_id: com.seventhwell.GenbaTokei
       working_directory: tools/capture-test
       project: CaptureTest.xcodeproj
       scheme: CaptureTest
@@ -52,8 +22,9 @@ jobs:
       xcode: "27.2"
       runner: xcode-27
       whats_new: |
-        次の2つを試して、写真アプリでA〜Dのどれが写ったかを見てください。
-        1. この画面のままスクリーンショットを撮る
-        2. 「音を出す」をオンにして、画面収録を10秒ほどする
-        Aは対策なしなので写ります。動画は架空のテスト映像です。
+        「写らない動画」のテスト用アプリです（現場時計の枠を借りています）。
+        1. A〜Dの4つとも、動画が動いて見えるか確かめる
+        2. その画面のまま、スクリーンショットを撮る
+        3. 「音を出す」をオンにして、画面収録を10秒ほどする
+        写真アプリで、A〜Dのどれが写ったかを見てください。Aは対策なしなので写ります。
     secrets: inherit

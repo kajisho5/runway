@@ -4,7 +4,7 @@
 set -euo pipefail
 APP="$1"
 OUT="$2"
-ID=com.seventhwell.capturetest
+ID=com.seventhwell.GenbaTokei
 mkdir -p "$OUT"
 
 UDID=$(xcrun simctl list devices available -j | python3 -c '
