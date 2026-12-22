@@ -1,0 +1,49 @@
+# 検証用アプリ（tools/capture-test）をシミュレーターでビルドして動かし、画面写真を残す。
+name: tool-capture-test
+
+on:
+  push:
+    branches: ["claude/capture-test"]
+    paths:
+      - "tools/capture-test/**"
+      - "!tools/capture-test/testflight-request.txt"
+      - ".github/workflows/tool-capture-test.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tool-capture-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sim:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: tools/capture-test
+    steps:
+      - uses: actions/checkout@v6
+      - name: プロジェクトを作る
+        run: |
+          sudo xcode-select -s /Applications/Xcode_27.2.app/Contents/Developer
+          brew install xcodegen
+          xcodegen generate
+      - name: シミュレーター向けにビルドする
+        run: |
+          set -o pipefail
+          xcodebuild build -project CaptureTest.xcodeproj -scheme CaptureTest -configuration Debug -sdk iphonesimulator \
+            -derivedDataPath build CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= | tee build.log | grep -E '(error|warning: |\*\* )' || true
+          grep -q '\*\* BUILD SUCCEEDED \*\*' build.log
+      - name: 動かして画面写真を撮る
+        timeout-minutes: 20
+        run: ./scripts/sim-shots.sh build/Build/Products/Debug-iphonesimulator/CaptureTest.app out
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: capture-test-shots
+          path: |
+            tools/capture-test/out
+            tools/capture-test/build.log
+          if-no-files-found: ignore
