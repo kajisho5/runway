@@ -105,7 +105,7 @@
 - 「このバージョンの新機能」は、最初のバージョンでは送れない（2つ目から）。
 - Apple Watch の画面写真は、決まった大きさ（例 416×496）で、透明（アルファ）を取りのぞいてから送る。
 - 主な言語は English (U.S.)、日本語も入れる。
-- **年齢区分の質問は増えることがある。** 2026-11-16 に、位置情報の共有（`sharedLocation`）と、出会い・交際（`datingAndRelationships`）が増えた。新しく出すときも更新のときも回答が要り、公開中のアプリも全部、2027-01-12 までに答える必要がある（[Apple の告知](https://developer.apple.com/news/?id=yxkh08us)）。年齢区分は、Apple の一覧では新しいバージョンを出すときにしか変えられない項目（[変えられる項目の一覧](https://developer.apple.com/help/app-store-connect/reference/app-information/required-localizable-and-editable-properties/)）。2026-11-16 より後に更新を出していないアプリは、期限までに更新を1回出す。`asc.py` とひな形には入れてある。アプリのリポにコピー済みの `listing.json` は自動では変わらないので、そちらにも2行足す。
+- **年齢区分の質問は増えることがある。** 2026-11-16 に、位置情報の共有（`sharedLocation`）と、出会い・交際（`datingAndRelationships`）が増えた。新しく出すときも更新のときも回答が要り、公開中のアプリも全部、2027-01-12 までに答える必要がある（[Apple の告知](https://developer.apple.com/news/?id=yxkh08us)）。公開中のアプリが更新を出さずに答えられるかは、告知に書かれていない。Apple の一覧では、年齢区分に「いつでも変えられる」の印が付いていない（[変えられる項目の一覧](https://developer.apple.com/help/app-store-connect/reference/app-information/required-localizable-and-editable-properties/)）。`asc.py` も、準備中のバージョンがないと年齢区分を書き込めない。2026-11-16 より後に更新を出していないアプリは、まず App Store Connect の「App 情報」で答えられるか見て、できなければ期限までに更新を出す。増えた2項目は `asc.py` とひな形に入れてある。アプリのリポにコピー済みの `listing.json` は自動では変わらないので、そちらにも2行足す。
 
 ### 4-2. 審査メモ
 4000 バイト以内。Mac など相手の機械がないと動かないアプリは、**アプリの中に「サンプルで試す」ボタンを付ける**（架空のデータで全部の画面を見られる）と審査が通りやすい。TwinKeys Remote はこれで通った。
