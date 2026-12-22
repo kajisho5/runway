@@ -118,7 +118,7 @@ https://github.com/kajisho5/runway/actions/workflows/testflight-check.yml
 
 ## App Store で公開する（apple-appstore）
 
-アプリ側に `appstore/metadata.json`（説明文・キーワード・URL・カテゴリなど）と、画面写真の artifact（`<表示種別>/*.png`、例 `APP_IPHONE_67/1.png`）を用意して呼ぶ。例：kajisho5/genba-tokei の `.github/workflows/appstore.yml`。
+アプリ側に `appstore/metadata.json`（説明文・キーワード・URL・カテゴリなど）と、画面写真の artifact（`<表示種別>/*.png`、例 `APP_IPHONE_67/1.png`。iPhone Duo は `IPHONE_DUO/*.png`）を用意して呼ぶ。例：kajisho5/genba-tokei の `.github/workflows/appstore.yml`。
 
 | 作業 | 誰が |
 |---|---|

@@ -228,6 +228,7 @@ jobs:
           import hashlib
           import json
           import os
+          import struct
           import subprocess
           import sys
           import tempfile
@@ -235,6 +236,7 @@ jobs:
           import urllib.error
           import urllib.parse
           import urllib.request
+          import zlib
 
           API = "https://api.appstoreconnect.apple.com"
           PLATFORMS = {"ios": "IOS", "tvos": "TV_OS", "visionos": "VISION_OS", "macos": "MAC_OS"}
@@ -1185,7 +1187,7 @@ jobs:
                       res.read()
 
 
-          # アセットライブラリ：iPhone Duo の画面写真を入れる所。画面写真の組（appScreenshotSets）には Duo の表示種別が無い。
+          # アセットライブラリ：iPhone Duo の画面写真を入れる所。画面写真の組（appScreenshotSets）は非推奨で、公開されている表示種別に Duo が無い。
           # 画像をアプリごとのライブラリに上げて、各言語の枠に置く。出典：
           #   https://developer.apple.com/documentation/appstoreconnectapi/placing-assets-on-your-app-store-surfaces
           ASSET_USABLE = {"COMPLETE", "PREPARE_FOR_SUBMISSION", "READY_FOR_REVIEW", "WAITING_FOR_REVIEW", "IN_REVIEW", "ACCEPTED", "APPROVED"}
@@ -1213,8 +1215,44 @@ jobs:
               return group, {i: dims[i] for i in found[0]["specs"]}, limits[0]
 
 
+          def png_without_alpha(data, name):
+              """PNG から透明（アルファ）を取りのぞく。シミュレーターで撮った画像には、透けていなくても付いていて、Apple は受け付けない。
+              PNG の行のフィルタは色ごとに独立しているので、透明のバイトを抜くだけで、ほかの色の値は変わらない。透けている所があれば止める"""
+              width, height, depth, color = struct.unpack(">IIBB", data[16:26])
+              if color not in (4, 6):  # 4 = 白黒＋透明、6 = RGB＋透明
+                  return data
+              if depth != 8 or data[28]:
+                  die(f"{name}：この形式の PNG（{depth} ビット、インターレース {data[28]}）の透明は取りのぞけない。透明なしで保存し直す")
+              chunks, pos = [], 8
+              while pos < len(data):
+                  n = int.from_bytes(data[pos:pos + 4], "big")
+                  chunks.append((data[pos + 4:pos + 8], data[pos + 8:pos + 8 + n]))
+                  pos += 12 + n
+              raw = zlib.decompress(b"".join(body for kind, body in chunks if kind == b"IDAT"))
+              step = 4 if color == 6 else 2  # 1 画素のバイト数。最後の 1 バイトが透明
+              line = width * step + 1        # 行の先頭の 1 バイトはフィルタの種類（0〜4）
+              # 全部が 255（透けていない）の行は、フィルタの種類ごとにこう書かれる：(先頭, 残り)
+              solid_top = [(255, 255), (255, 0), (255, 255), (255, 128), (255, 0)]
+              solid = [(255, 255), (255, 0), (0, 0), (128, 0), (0, 0)]
+              out = bytearray()
+              for y in range(height):
+                  row = bytearray(raw[y * line:(y + 1) * line])
+                  first, rest = (solid if y else solid_top)[row[0]]
+                  if row[step::step] != bytes([first]) + bytes([rest]) * (width - 1):
+                      die(f"{name}：透けている所がある（上から {y + 1} 行目）。背景を塗ってから送る")
+                  del row[step::step]
+                  out += row
+              png, body = data[:8], {b"IHDR": data[16:25] + bytes([color - 4]) + data[26:29], b"IDAT": zlib.compress(bytes(out))}
+              for kind, old in chunks:
+                  if kind == b"sBIT" or (kind == b"IDAT" and kind not in body):  # sBIT は色の数で長さが変わる。IDAT は 1 つにまとめた
+                      continue
+                  new = body.pop(kind, old)
+                  png += struct.pack(">I", len(new)) + kind + new + struct.pack(">I", zlib.crc32(kind + new))
+              return png
+
+
           def library_files(display, path, files, sizes, limit):
-              """枚数・大きさ・透明を調べて [(ファイル名, 中身)] を返す。1 枚でも合わなければ、何も変えないうちに止める"""
+              """枚数と大きさを調べ、透明を取りのぞいて [(ファイル名, 中身)] を返す。1 枚でも合わなければ、何も変えないうちに止める"""
               if len(files) > limit:
                   die(f"{display}：{len(files)} 枚ある。置けるのは {limit} 枚まで（外側と内側の画面を合わせた数）")
               out = []
@@ -1226,9 +1264,7 @@ jobs:
                   size = (int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big"))
                   if size not in sizes.values():
                       die(f"{display}/{name} は {size[0]}×{size[1]}。受け付ける大きさ：" + "、".join(f"{w}×{h}" for w, h in sorted(sizes.values())))
-                  if data[25] in (4, 6):  # PNG の色の種類。4 と 6 は透明（アルファ）つき
-                      die(f"{display}/{name} に透明（アルファ）が入っている。取りのぞいてから送る（例 ffmpeg -i in.png -pix_fmt rgb24 out.png）")
-                  out.append((name, data))
+                  out.append((name, png_without_alpha(data, f"{display}/{name}")))
               return out
 
 

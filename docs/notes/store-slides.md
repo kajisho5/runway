@@ -31,7 +31,7 @@
 | Apple Watch | 416×496 など。全部の言語で同じ大きさにする | Watch アプリがあるなら必須 |
 
 - PNG か JPEG。透明なし。1つの大きさにつき10枚まで。
-- **iPhone Duo の画像は、今の runway からは送れない。** `asc.py store-screenshots` とひな形の `asc_appstore.py` が使う `appScreenshotSets` は、App Store Connect API 4.5 で[非推奨](https://developer.apple.com/documentation/appstoreconnectapi/appscreenshotsetcreaterequest)になり、[表示種別の一覧](https://developer.apple.com/documentation/appstoreconnectapi/screenshotdisplaytype)に Duo がない。Apple が案内する置き換え先は、検索結果の画像でも使っている Asset Library の API（`appAssetLibraryPlacements`）。iPhone と iPad の分は、今の送り方のままで動いている（onsec 1.3、2026年12月）。Duo が必須になる前に移す必要がある。
+- iPhone Duo だけは、外側と内側を合わせて10枚まで。同じ枠に入り、ファイル名の順に並ぶ。送り方は `docs/notes/iphone-duo.md`。
 
 ## 見せ方の決まり
 
@@ -58,6 +58,7 @@
 ## 作り方
 
 - 1枚ずつ HTML で組む（見出し、短い説明、本物の画面写真）。Playwright で 440×956 の画面を3倍で撮ると、iPhone 6.9 インチ用の 1320×2868 になる。
+- iPhone Duo は、466×678 を3倍で撮ると外側の 1398×2034、669×951 を3倍で撮ると内側の 2007×2853 になる。横向きは縦と横を入れ替える。
 - 日本語と英語の文を同じファイルに並べて書き、言語ごとのフォルダに書き出す。
 - `listing.json` の画面写真の一覧を、できた画像に向ける（英語は `byLocale` の `en-US`）。
 

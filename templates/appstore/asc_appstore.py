@@ -20,7 +20,8 @@ Steps (each one prints OK / skipped / failed; the exit code is non-zero only whe
      TestFlight Beta App Review Information only into empty fields (their values are never printed).
   9. Screenshots: iPhone 6.3", iPhone 6.9", iPad 13" from the repository and Apple Watch from the CI
      artifact (--watch-dir), through the asset reservation, upload and commit flow (MD5 checksum).
-     iPhone Duo through the App Asset Library: ScreenshotDisplayType has no value for it.
+     iPhone Duo through the App Asset Library: the screenshot sets are deprecated, and Apple's list of
+     ScreenshotDisplayType values has none for it.
  10. The build (waits for Apple's processing) attached to the version.
 It never creates a review submission: "Add for Review" and "Submit for Review" stay manual, together
 with the items listed at the end.
