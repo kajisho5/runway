@@ -33,14 +33,15 @@ struct ContentView: View {
             default: break
             }
         }
+        .onChange(of: isCaptured) { _, captured in
+            log.add(captured ? "収録を検知" : "収録が終わった")
+        }
         // 収録を検知しても3秒はそのまま流し、写るかどうかを見る。そのあと止める。
         .task(id: isCaptured) {
             guard isCaptured else {
-                if isStopped { log.add("収録が終わった") }
                 isStopped = false
                 return
             }
-            log.add("収録を検知")
             try? await Task.sleep(for: .seconds(3))
             if !Task.isCancelled {
                 isStopped = true

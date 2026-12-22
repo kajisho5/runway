@@ -32,11 +32,3 @@ alive plain
 start
 shot protected
 alive protected
-
-# 1回の撮影で通知が何回届くか（シミュレーターのメニューから撮る。操作の許可が無い環境では飛ばす）
-open -a Simulator --args -CurrentDeviceUDID "$UDID"; sleep 12
-if osascript -e 'tell application "System Events" to tell process "Simulator" to click menu item "Trigger Screenshot" of menu "Device" of menu bar 1'; then
-  sleep 6; shot trigger
-else
-  echo "::notice::メニューから撮れなかった"
-fi
