@@ -26,9 +26,3 @@ jobs:
       gui: true
       seconds: 15
       name: test-gui
-  # 一時的：失敗を見のがさないか（引数なしは終了コード 2）
-  fail:
-    uses: ./.github/workflows/windows-check.yml
-    with:
-      command: tests\windows\copy.bat
-      name: test-fail
