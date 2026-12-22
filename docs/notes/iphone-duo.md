@@ -44,7 +44,7 @@ onsec でやった方法です（2026年12月）。実物は onsec の `ios/App/
 
 - **共通ワークフロー `apple-appstore.yml`（`asc.py store-screenshots`）**：画面写真の artifact に `IPHONE_DUO` フォルダを作り、外側と内側の PNG を一緒に入れる。
 - **ひな形の `asc_appstore.py`**：`listing.json` の `screenshots.sets` に、`"displayType": "IPHONE_DUO"` の組を足す。見本は `templates/appstore/listing.example.json`。
-- **2026-12-23 より前にひな形を写したアプリ（onsec、TwinKeys）**には、この処理がない。ひな形で `LIBRARY`・`library_`・`place_screenshots` と書いてある所を写す。onsec は `step_screenshots` の最後の2行だけ、言語ごとの画像に合わせて手で直す。
+- **2026-12-23 より前にひな形を写したアプリ（onsec、TwinKeys）**には、この処理がない。[この処理を足した PR](https://github.com/kajisho5/runway/pull/25) の `templates/appstore/asc_appstore.py` の差分を `patch` で当てる。TwinKeys はそのまま当たる。onsec は最後の1か所（`step_screenshots` の呼び出し）だけ、言語ごとの画像に合わせて手で直す（どちらも 2026-12-23 に試しただけで、アプリのリポにはまだ入れていない）。
 
 ### しくみ
 
@@ -56,7 +56,7 @@ onsec でやった方法です（2026年12月）。実物は onsec の `ios/App/
 
 ### 確かめたこと・まだのこと
 
-- 確かめた（2026-12-23）：App Store に出さない DIALBOX の下書きで、`asc.py` と `asc_appstore.py` の両方から外側と内側の画像を入れ、並べ替え、読み直して、消した。3枚で28秒。
+- 確かめた（2026-12-23）：App Store に出さない DIALBOX の下書きで、`asc.py` と `asc_appstore.py` の両方から外側と内側の画像（透明つきも）を入れ、並べ替え、読み直して、消した。3枚で28秒。
 - まだ：この方法で入れた画像で審査に出すこと。公開ページでの見え方と、iPhone Duo 対応のバッジ。
 
 ## できなかったこと
