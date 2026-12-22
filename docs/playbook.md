@@ -69,7 +69,7 @@
 |---|---|
 | `docs/notes/widget-clock.md` | ウィジェットに秒まで動く時計を出す |
 | `docs/notes/float-pip.md` | ほかのアプリの上に小窓で出す（ピクチャ・イン・ピクチャ） |
-| `docs/notes/iphone-duo.md` | iPhone Duo の折り目をよける並べ方と、CI での撮り方 |
+| `docs/notes/iphone-duo.md` | iPhone Duo の折り目をよける並べ方、CI での撮り方、App Store への画像の送り方 |
 | `docs/notes/store-slides.md` | App Store の画像：作る順番、必要な大きさ、見せ方の決まり、作り方、公開したあとの出し分け |
 | `docs/notes/upload-errors.md` | Apple から「ビルドに問題があります」のメールが来たとき |
 
@@ -121,7 +121,7 @@
 - CI（macOS ランナー）のシミュレーターで撮る。アプリに起動引数（TwinKeys：`-demo`、`-target qlab` など）で見本のデータを出す仕組みを作っておく。
 - 横向きで撮った画像は、向きを直してから使う（ffmpeg `transpose=2`）。
 - **iPad は横向きで撮る**（13 インチ：2752×2064）。縦向き（2064×2752）は、崩れていないかの確認用に撮り、App Store には出さない。大きさの一覧：https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/
-- App Store に必要な大きさ：iPhone は 6.9 インチ（1320×2868）を作れば、必須の 6.3 インチは縮小した画像で補われる。iPad に対応するなら 13 インチ、Watch アプリがあるなら Apple Watch も必須。**iPhone Duo は 2027年4月から必須**（iOS 27.1 以降の SDK で作るアプリ）だが、runway からはまだ送れない。
+- App Store に必要な大きさ：iPhone は 6.9 インチ（1320×2868）を作れば、必須の 6.3 インチは縮小した画像で補われる。iPad に対応するなら 13 インチ、Watch アプリがあるなら Apple Watch も必須。**iPhone Duo は 2027年4月から必須**（iOS 27.1 以降の SDK で作るアプリ）。大きさと送り方は `docs/notes/iphone-duo.md`。
 - 何枚目に何を見せるか、してはいけないことは `docs/notes/store-slides.md`。
 
 ## 6. ヘッダー動画・検索結果の画像（iOS 27 以降の App Store に出る）

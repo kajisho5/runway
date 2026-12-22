@@ -126,6 +126,7 @@
   "screenshots": {
     "_about": [
       "Display types: ScreenshotDisplayType (https://developer.apple.com/documentation/appstoreconnectapi/screenshotdisplaytype).",
+      "iPhone Duo: IPHONE_DUO, for both displays (outer 1398x2034, inner 2007x2853, or landscape), 10 pictures together, shown in this order. Required from April 2027 for apps built with the iOS 27.1 SDK or later. Without pictures yet, remove this set.",
       "Sizes and which are required: https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications",
       "The same iPhone and iPad pictures go to every localization; the Apple Watch pictures are per language and come from the CI artifact 'ios-screenshots'."
     ],
@@ -154,6 +155,15 @@
           "docs/appstore/screenshots/iphone-6.9/04-cues-landscape.png",
           "docs/appstore/screenshots/iphone-6.9/05-set-check-landscape.png",
           "docs/appstore/screenshots/iphone-6.9/06-cues-portrait.png"
+        ]
+      },
+      {
+        "displayType": "IPHONE_DUO",
+        "label": "iPhone Duo, inner and outer display",
+        "required": false,
+        "files": [
+          "docs/appstore/screenshots/iphone-duo/01-inner.png",
+          "docs/appstore/screenshots/iphone-duo/02-outer.png"
         ]
       },
       {

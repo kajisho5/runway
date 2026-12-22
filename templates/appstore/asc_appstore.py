@@ -20,12 +20,15 @@ Steps (each one prints OK / skipped / failed; the exit code is non-zero only whe
      TestFlight Beta App Review Information only into empty fields (their values are never printed).
   9. Screenshots: iPhone 6.3", iPhone 6.9", iPad 13" from the repository and Apple Watch from the CI
      artifact (--watch-dir), through the asset reservation, upload and commit flow (MD5 checksum).
+     iPhone Duo through the App Asset Library: the screenshot sets are deprecated, and Apple's list of
+     ScreenshotDisplayType values has none for it.
  10. The build (waits for Apple's processing) attached to the version.
 It never creates a review submission: "Add for Review" and "Submit for Review" stay manual, together
 with the items listed at the end.
 
 App Store Connect API (Apple): https://developer.apple.com/documentation/appstoreconnectapi
 Uploading assets: https://developer.apple.com/documentation/appstoreconnectapi/uploading-assets-to-app-store-connect
+App Asset Library: https://developer.apple.com/documentation/appstoreconnectapi/placing-assets-on-your-app-store-surfaces
 Screenshot sizes: https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications
 
 Usage:
@@ -82,7 +85,14 @@ SIZES = {
     "APP_IPHONE_61": {(1179, 2556), (2556, 1179), (1206, 2622), (2622, 1206)},
     "APP_IPHONE_67": {(1260, 2736), (2736, 1260), (1290, 2796), (2796, 1290), (1320, 2868), (2868, 1320)},
     "APP_IPAD_PRO_3GEN_129": {(2064, 2752), (2752, 2064), (2048, 2732), (2732, 2048)},
+    "IPHONE_DUO": {(1398, 2034), (2034, 1398), (2007, 2853), (2853, 2007)},  # outer display, inner display
 }
+# These go through the App Asset Library; the key is Apple's AppAssetLibraryDisplayClass. One set holds the
+# pictures of both displays, 10 together.
+LIBRARY_TYPES = {"IPHONE_DUO"}
+# AppAssetLibraryAssetState: processed, and neither rejected nor archived.
+ASSET_USABLE = {"COMPLETE", "PREPARE_FOR_SUBMISSION", "READY_FOR_REVIEW", "WAITING_FOR_REVIEW", "IN_REVIEW",
+                "ACCEPTED", "APPROVED"}
 # Apple Watch: one of these sizes, the same in every localization (Apple: "You must use the same
 # screenshot size for Apple Watch consistently across all localizations for the app").
 WATCH_TYPES = {
@@ -338,6 +348,7 @@ class DryApi(Api):
         self.bundle_id = bundle_id
         self.n = 0
         self.counts = {}
+        self.placed = {}  # (localization, placement group): [(placement id, image id)]
 
     def token(self):
         return "dry-run"
@@ -358,11 +369,15 @@ class DryApi(Api):
                 data = dict(body["data"])
                 data["id"] = self._id(data["type"])
                 attrs = dict(data.get("attributes") or {})
-                if data["type"] == "appScreenshots":
+                if data["type"] in ("appScreenshots", "appAssetLibraryImages"):
                     attrs["uploadOperations"] = [{"method": "PUT", "url": "https://upload.invalid/part1",
                                                   "offset": 0, "length": attrs["fileSize"],
                                                   "requestHeaders": [{"name": "Content-Type", "value": "image/png"}]}]
                 data["attributes"] = attrs
+                rels = data.get("relationships") or {}
+                if data["type"] == "appAssetLibraryPlacements":
+                    key = (rels["appStoreVersionLocalization"]["data"]["id"], attrs["placementGroup"])
+                    self.placed.setdefault(key, []).append((data["id"], rels["image"]["data"]["id"]))
                 return 201, {"data": data}, ""
             if method == "PATCH" and isinstance(body.get("data"), dict):
                 return 200, {"data": body["data"]}, ""
@@ -410,6 +425,27 @@ class DryApi(Api):
         if re.fullmatch(r"/v1/appScreenshots/[^/]+", p):
             return one({"id": p.split("/")[-1], "type": "appScreenshots",
                         "attributes": {"assetDeliveryState": {"state": "COMPLETE", "errors": []}}})
+        if p.endswith("/assetLibrary"):
+            return one({"id": "dry-library", "type": "appAssetLibraries"})
+        if p.startswith("/v1/appAssetLibraries/"):
+            return one([])
+        if p.startswith("/v1/appAssetLibraryImages/"):
+            return one({"id": p.split("/")[-1], "type": "appAssetLibraryImages",
+                        "attributes": {"state": "PREPARE_FOR_SUBMISSION", "specId": "dry-spec-0"}})
+        if p == "/v1/appAssetLibraryRefData":
+            return one([{"id": "dry-ref", "type": "appAssetLibraryRefData", "attributes": {
+                "placementProfileGroups": [{"placementProfileGroupId": f"{t}_PROFILE", "displayClassId": t}
+                                           for t in sorted(LIBRARY_TYPES)],
+                "imageSpecs": [{"specId": f"dry-spec-{i}", "dimensions": {"maxWidth": w, "maxHeight": h}}
+                               for i, (w, h) in enumerate(sorted(SIZES["IPHONE_DUO"]))],
+                "placementTypes": [{"placementTypeId": "APP_SCREENSHOT", "specMappings": [
+                    {"placementGroupId": f"{t}_PROFILE", "specs": [f"dry-spec-{i}" for i in range(4)]}
+                    for t in sorted(LIBRARY_TYPES)]}]}}])
+        if p.endswith("/placements"):
+            key = (p.split("/")[-2], params["filter[placementGroup]"])
+            return one([{"id": pid, "type": "appAssetLibraryPlacements",
+                         "relationships": {"image": {"data": {"type": "appAssetLibraryImages", "id": iid}}}}
+                        for pid, iid in self.placed.get(key, [])])
         if p == "/v1/builds":
             return one([{"id": "dry-build", "type": "builds", "attributes": {
                 "version": params.get("filter[version]"), "processingState": "VALID",
@@ -1227,6 +1263,115 @@ def upload_screenshots(c, loc_name, loc_id, dtype, files, other_types_to_clear=(
     c.report.ok(step, f"{len(ids)} uploaded: " + ", ".join(n for _, n in ids))
 
 
+# iPhone Duo: the pictures go to the app's asset library once, then a placement puts each one on a localization.
+
+
+def library_write(c, method, path, body, what):
+    ok, status, parsed, err = c.api.write(method, path, body)
+    if not ok:
+        raise Fatal(f"{what} failed: HTTP {status} {err}")
+    return parsed.get("data") or {}
+
+
+def library_slot(c, display_class):
+    """(placement group, {spec id: (w, h)}) for the screenshots of a display class, read from Apple's
+    reference data. Apple: group and specification identifiers must be read at run time, not hard-coded."""
+    ref = c.api.get_ok("/v1/appAssetLibraryRefData", {
+        "fields[appAssetLibraryRefData]": "placementProfileGroups,imageSpecs,placementTypes"},
+        "asset library reference data")["data"][0]["attributes"]
+    ids = {g["placementProfileGroupId"] for g in ref["placementProfileGroups"]
+           if g.get("displayClassId") == display_class}
+    found = [m for t in ref["placementTypes"] if t["placementTypeId"] == "APP_SCREENSHOT"
+             for m in t["specMappings"] if m["placementGroupId"] in ids]
+    if len(found) != 1:
+        raise Fatal(f"Apple's reference data has {len(found)} screenshot groups for {display_class}, expected 1")
+    dims = {x["specId"]: (x["dimensions"]["maxWidth"], x["dimensions"]["maxHeight"]) for x in ref["imageSpecs"]}
+    return found[0]["placementGroupId"], {i: dims[i] for i in found[0]["specs"]}
+
+
+def library_image(c, library, display_class, name, data, specs):
+    """The id of this picture in the asset library; uploaded only when the same file is not there yet."""
+    ref = f"{display_class} {hashlib.md5(data).hexdigest()[:16]}"  # unique in the library, made from the content
+    images, _ = c.api.get_all(f"/v1/appAssetLibraries/{library}/images",
+                              {"filter[referenceName]": ref, "limit": "50"}, "asset library images")
+    image_id = None
+    for x in images:
+        if x["attributes"].get("referenceName") != ref:
+            continue
+        if x["attributes"]["state"] in ("AWAITING_UPLOAD", "FAILED"):  # left over from an interrupted run
+            library_write(c, "DELETE", f"/v1/appAssetLibraryImages/{x['id']}", None, f"{name}: removing a failed upload")
+        else:
+            image_id = x["id"]
+    if image_id is None:
+        image = library_write(c, "POST", "/v1/appAssetLibraryImages", {"data": {
+            "type": "appAssetLibraryImages",
+            "attributes": {"fileName": name, "fileSize": len(data), "category": "APP_SCREENSHOTS_AND_PREVIEWS",
+                           "referenceName": ref},
+            "relationships": {"assetLibrary": {"data": {"type": "appAssetLibraries", "id": library}}}}},
+            f"{name}: reservation")
+        image_id = image["id"]
+        for op in image["attributes"].get("uploadOperations") or []:
+            ok, why = c.api.upload_part(op, data[op["offset"]:op["offset"] + op["length"]])
+            if not ok:
+                raise Fatal(f"{name}: upload failed: {why}")
+        library_write(c, "PATCH", f"/v1/appAssetLibraryImages/{image_id}", {"data": {
+            "type": "appAssetLibraryImages", "id": image_id, "attributes": {"uploaded": True}}}, f"{name}: commit")
+    deadline = time.time() + 600
+    while time.time() < deadline:
+        a = c.api.get_ok(f"/v1/appAssetLibraryImages/{image_id}", what=name)["data"]["attributes"]
+        if a["state"] in ASSET_USABLE:
+            if a.get("specId") not in specs:
+                raise Fatal(f"{name}: Apple matched it to another specification ({a.get('specId')})")
+            return image_id
+        if a["state"] not in ("AWAITING_UPLOAD", "UPLOAD_COMPLETE"):
+            raise Fatal(f"{name}: this picture cannot be used ({a['state']}) {json.dumps(a.get('stateDetails'))}")
+        c.api.sleep(5)
+    raise Fatal(f"{name}: still processing after 10 minutes (run this again later)")
+
+
+def place_screenshots(c, loc_name, loc_id, display_class, files):
+    """Make the placement group of `display_class` in this localization hold exactly `files`, in order."""
+    step = f"Screenshots {display_class} ({loc_name})"
+    loc = {"data": {"type": "appStoreVersionLocalizations", "id": loc_id}}
+    try:
+        library = c.api.get_ok(f"/v1/apps/{c.app_id}/assetLibrary", what="the asset library")["data"]["id"]
+        group, specs = library_slot(c, display_class)
+        want = [library_image(c, library, display_class, name, data, specs) for name, data in files]
+
+        def placed():
+            rows, _ = c.api.get_all(f"/v1/appStoreVersionLocalizations/{loc_id}/placements", {
+                "filter[placementType]": "APP_SCREENSHOT", "filter[placementGroup]": group,
+                "sort": "placementGroupPosition", "include": "image", "limit": "50"}, step)
+            return [(x["id"], x["relationships"]["image"]["data"]["id"]) for x in rows]
+
+        old = placed()
+        if [image for _, image in old] == want:
+            c.report.ok(step, f"already the same {len(want)} screenshot(s)")
+            return
+        for placement, _ in old:
+            library_write(c, "DELETE", f"/v1/appAssetLibraryPlacements/{placement}", None, "removing an old screenshot")
+        if old:
+            print(f"  removed {len(old)} old screenshot(s)")
+        new = []
+        for (name, _), image in zip(files, want):
+            row = library_write(c, "POST", "/v1/appAssetLibraryPlacements", {"data": {
+                "type": "appAssetLibraryPlacements",
+                "attributes": {"placementType": "APP_SCREENSHOT", "placementGroup": group},
+                "relationships": {"image": {"data": {"type": "appAssetLibraryImages", "id": image}},
+                                  "appStoreVersionLocalization": loc}}}, f"{name}: placing it")
+            new.append({"type": "appAssetLibraryPlacements", "id": row["id"]})
+        library_write(c, "POST", "/v1/appAssetLibraryPlacementOrderingRequests", {"data": {
+            "type": "appAssetLibraryPlacementOrderingRequests", "attributes": {"placementGroup": group},
+            "relationships": {"orderedPlacements": {"data": new}, "appStoreVersionLocalization": loc}}},
+            "setting the order")
+        if [image for _, image in placed()] != want:
+            raise Fatal("read back after placing them, the screenshots or their order differ")
+    except Fatal as e:
+        c.report.failed(step, str(e))
+        return
+    c.report.ok(step, f"{len(new)} placed: " + ", ".join(n for n, _ in files))
+
+
 def step_screenshots(c):
     shots = c.listing["screenshots"]
     loaded = []
@@ -1243,7 +1388,8 @@ def step_screenshots(c):
             c.report.failed(f"Screenshots ({locale})", "no version localization to put them in")
             continue
         for dtype, files in loaded:
-            upload_screenshots(c, locale, loc["id"], dtype, files)
+            put = place_screenshots if dtype in LIBRARY_TYPES else upload_screenshots
+            put(c, locale, loc["id"], dtype, files)
 
     watch = shots.get("watch")
     if not watch:
