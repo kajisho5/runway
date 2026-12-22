@@ -40,47 +40,39 @@ jobs:
               os.makedirs(os.path.dirname(path), exist_ok=True)
               open(path, "wb").write(b"\x89PNG\r\n\x1a\n" + c(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6 if alpha else 2, 0, 0, 0)) + c(b"IDAT", zlib.compress(raw)) + c(b"IEND", b""))
           PY
-      - name: 入れて確かめる
+      - name: 古い送り方で入るか
         run: |
           cat > "$RUNNER_TEMP/test.py" <<'PY'
-          import json, time, types
+          import time
           from common import *
-          import asc_appstore as t
           if images() or places()["data"]: sys.exit("もう画像が入っているので、何もしない")
-          sizes = {i: s for i, s in asc.library_slot("IPHONE_DUO")[1].items()}; print("枠", asc.library_slot("IPHONE_DUO"))
-          def show(title):
-              b = places(); im = {x["id"]: x["attributes"] for x in b.get("included", [])}
-              rows = [(p["attributes"]["placementGroup"], p["attributes"]["state"], im[p["relationships"]["image"]["data"]["id"]]["fileName"], sizes.get(im[p["relationships"]["image"]["data"]["id"]].get("specId")), im[p["relationships"]["image"]["data"]["id"]]["state"]) for p in b["data"]]
-              print(title); [print("   ", r) for r in rows]; return [r[2] for r in rows]
-          asc.store_version = lambda *a, **k: vid   # バージョンの設定（公開のしかた）は書き換えない
-          tmp = os.environ["RUNNER_TEMP"]
-          a, b = f"{tmp}/a", f"{tmp}/b"
-          png(f"{a}/IPHONE_DUO/01-inner.png", 2007, 2853, (200, 60, 60)); png(f"{a}/IPHONE_DUO/02-outer.png", 1398, 2034, (60, 60, 200)); png(f"{a}/IPHONE_DUO/03-inner-wide.png", 2853, 2007, (60, 160, 60))
-          s = time.time(); asc.cmd_store_screenshots(BUNDLE, "1.0", a); print(f"かかった時間 {time.time() - s:.0f} 秒")
-          assert show("1回目") == ["01-inner.png", "02-outer.png", "03-inner-wide.png"]
-          s = time.time(); asc.cmd_store_screenshots(BUNDLE, "1.0", a); print(f"2回目 {time.time() - s:.0f} 秒"); assert len(images()) == 3
-          png(f"{b}/IPHONE_DUO/01.png", 1398, 2034, (60, 60, 200)); png(f"{b}/IPHONE_DUO/02.png", 2007, 2853, (200, 60, 60))
-          asc.cmd_store_screenshots(BUNDLE, "1.0", b); assert show("並べ替えて2枚に") == ["02-outer.png", "01-inner.png"]; assert len(images()) == 3
-          # ひな形の asc_appstore.py（透明つきの新しい画像も混ぜる）
-          png(f"{tmp}/c/04-outer-wide.png", 2034, 1398, (200, 180, 40), alpha=True)
-          c = t.Ctx(t.Api(), t.Report(), {"app": {"id": aid, "bundleId": BUNDLE}}, types.SimpleNamespace(version="1.0", build="1", price_jpy="100"))
-          files = [t.load_screenshot(p, t.SIZES["IPHONE_DUO"])[:2] for p in (f"{tmp}/c/04-outer-wide.png", f"{a}/IPHONE_DUO/03-inner-wide.png", f"{a}/IPHONE_DUO/02-outer.png")]
-          t.place_screenshots(c, "ja", lid, "IPHONE_DUO", files); assert show("ひな形で3枚") == ["04-outer-wide.png", "03-inner-wide.png", "02-outer.png"]
-          t.place_screenshots(c, "ja", lid, "IPHONE_DUO", files); assert [r[0] for r in c.report.rows] == ["OK", "OK"], c.report.rows
-          _, sets = asc.api("GET", f"/v1/appStoreVersionLocalizations/{lid}/appScreenshotSets?limit=50"); print("今までの API から見た画面写真の組", json.dumps([x.get("attributes") for x in sets["data"]]))
-          print("全部合格")
+          asc.store_version = lambda *a, **k: vid
+          tmp = os.environ["RUNNER_TEMP"]; png(f"{tmp}/a/APP_IPHONE_DUO/01-inner.png", 2007, 2853, (200, 60, 60)); png(f"{tmp}/a/APP_IPHONE_DUO/02-outer.png", 1398, 2034, (60, 60, 200))
+          try: asc.cmd_store_screenshots(BUNDLE, "1.0", f"{tmp}/a")
+          except SystemExit as e: print("止まった", e.code)
+          _, sets = asc.api("GET", f"/v1/appStoreVersionLocalizations/{lid}/appScreenshotSets?limit=50")
+          for x in sets["data"]:
+              for _ in range(20):
+                  _, r = asc.api("GET", f"/v1/appScreenshotSets/{x['id']}/appScreenshots?limit=50"); st = [(y["attributes"]["fileName"], (y["attributes"].get("assetDeliveryState") or {}).get("state")) for y in r["data"]]
+                  if all(z in ("COMPLETE", "FAILED") for _, z in st): break
+                  time.sleep(5)
+              print("組", x["attributes"], st)
+          print("新しい API から見た置き場所", [(q["attributes"]["placementGroup"], q["attributes"]["state"]) for q in places()["data"]], "／ライブラリの画像", [(y["attributes"].get("referenceName"), y["attributes"]["state"]) for y in images()])
           PY
           "$RUNNER_TEMP/venv/bin/python" "$RUNNER_TEMP/test.py"
-      - name: 片づける（このテストで入れた分だけ）
+      - name: 片づける（始めは空だったので、入った分を全部消す）
         if: always()
         run: |
           cat > "$RUNNER_TEMP/clean.py" <<'PY'
           from common import *
-          mine = {x["id"] for x in images() if (x["attributes"].get("referenceName") or "").startswith("IPHONE_DUO ")}
+          for x in asc.api("GET", f"/v1/appStoreVersionLocalizations/{lid}/appScreenshotSets?limit=50")[1]["data"]:
+              if x["attributes"]["screenshotDisplayType"] == "APP_IPHONE_DUO": asc.api("DELETE", f"/v1/appScreenshotSets/{x['id']}")
           for p in places()["data"]:
-              if p["relationships"]["image"]["data"]["id"] in mine: asc.api("DELETE", f"/v1/appAssetLibraryPlacements/{p['id']}")
-          for i in mine: asc.api("DELETE", f"/v1/appAssetLibraryImages/{i}")
+              if p["attributes"]["placementGroup"] == "IPHONE_DUO_PROFILE": asc.api("DELETE", f"/v1/appAssetLibraryPlacements/{p['id']}")
+          for x in images():
+              if x["attributes"].get("fileName") in ("01-inner.png", "02-outer.png"): asc.api("DELETE", f"/v1/appAssetLibraryImages/{x['id']}")
           v = asc.api("GET", f"/v1/appStoreVersions/{vid}")[1]["data"]["attributes"]
-          print("消した画像", len(mine), "／残り：置き場所", len(places()["data"]), "画像", len(images()), "／バージョン", v["versionString"], v["appVersionState"], v["releaseType"])
+          _, sets = asc.api("GET", f"/v1/appStoreVersionLocalizations/{lid}/appScreenshotSets?limit=50")
+          print("残り：組", len(sets["data"]), "置き場所", len(places()["data"]), "画像", len(images()), "／バージョン", v["versionString"], v["appVersionState"], v["releaseType"])
           PY
           "$RUNNER_TEMP/venv/bin/python" "$RUNNER_TEMP/clean.py"
