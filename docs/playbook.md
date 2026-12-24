@@ -59,7 +59,7 @@
 | 著作権の表示 | © SEVENTHWELL | |
 | 問い合わせ先 | 持ち主に聞く | サポートのページとプライバシーポリシーに公開される。0 の決まりのとおり、ここには書かない |
 | 公開のしかた | 手動でリリース | 審査を通っても、持ち主が押すまで並ばない |
-| 紹介ページ・プライバシーポリシー・サポートのページ | 3つとも作る（日・英） | App Store に URL が必須。置き場所は `kajisho5/tower` の決まりに従う |
+| 紹介ページ・プライバシーポリシー・サポートのページ | 3つとも作る（日・英）。置き場所は聞かずに **`アプリ名.seventh-well.com`** | App Store に URL が必須。分け方と公開のしかたは下の 3-3 |
 | ストアの画像 | 検索結果の画像と、見出し入りの5枚（日・英） | `docs/notes/store-slides.md` |
 | ウィジェット・フロート表示 | 要るかを聞く | `docs/notes/widget-clock.md`、`docs/notes/float-pip.md` |
 
@@ -85,6 +85,22 @@
 - `templates/testflight.yml` をアプリのリポジトリの `.github/workflows/testflight.yml` にコピーして、`bundle_id`・`project`・`scheme`（Watch があれば `extra_sdks: watchOS`）を書き換える。
 - TwinKeys では、プロジェクトは XcodeGen（`iOS/project.yml`）で作り、ビルド番号は runway が自動で上げる。
 - iPhone しかないので、**作業ブランチの特定のファイルを変えて push すると動く**ようにすると便利（TwinKeys：`iOS/testflight-request.txt` に1行足すと TestFlight に送る）。
+
+### 3-3. 紹介ページ・プライバシーポリシー・サポートのページ（Claude）
+
+- **アプリごとに `アプリ名.seventh-well.com` を作って、3つともそこに置く。**（例：`sotto.seventh-well.com`、`onsec.seventh-well.com`）
+  `seventh-well.com/アプリ名/` のように公式サイトの下へ置いたり、GitHub Pages や `workers.dev` のアドレスを App Store に登録したりしない。
+
+| ページ | App Store Connect の欄 | 日本語 | 英語 |
+|---|---|---|---|
+| 紹介（`/` をアプリ本体が使うときは `/about/`） | マーケティング URL | `/` | `/en/` |
+| サポート（問い合わせ先・よくある質問） | サポート URL | `/support/` | `/en/support/` |
+| プライバシーポリシー | プライバシーポリシー URL | `/privacy/` | `/en/privacy/` |
+
+- ページのファイルは、アプリのリポの `site/` に置く。公開は `kajisho5/tower` を使う：`projects/アプリ名.toml` に登録し（DNS の目印と、公開用の鍵）、アプリのリポから tower の `deploy-workers.yml` を呼ぶ。実物は tower の `projects/notecue.toml` と、NoteCue の `.github/workflows/deploy-site.yml`。
+- `listing.json` の `marketingUrl`・`supportUrl`・`privacyPolicyUrl` も、このアドレスにする（ひな形には TwinKeys のアドレスが入っているので書き換える）。
+- **アドレスを変えるときは、前のアドレスを消さずに、同じ中身の新しいページへ転送する。** App Store の登録と、配り終えたアプリの中のリンクは、前のアドレスのままだから。NoteCue と Sotto で実際にやっている。
+- 例外：TwinKeys は、この決まりより前に GitHub Pages で公開したので、そのままにしてある。
 
 ## 4. App Store の中身を自動で入れる
 
