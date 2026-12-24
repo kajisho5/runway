@@ -2,3 +2,4 @@
 # 一度作った鍵は作り直さない（tauri-updater-key.yml 参照）
 kajisho5/hushtv
 kajisho5/Liveperch
+kajisho5/matchback
