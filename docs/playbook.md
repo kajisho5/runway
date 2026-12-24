@@ -59,7 +59,7 @@
 | 著作権の表示 | © SEVENTHWELL | |
 | 問い合わせ先 | 持ち主に聞く | サポートのページとプライバシーポリシーに公開される。0 の決まりのとおり、ここには書かない |
 | 公開のしかた | 手動でリリース | 審査を通っても、持ち主が押すまで並ばない |
-| 紹介ページ・プライバシーポリシー・サポートのページ | 3つとも作る（日・英）。聞かずに、**Astro** で作って **`アプリ名.seventh-well.com`** に置く | App Store に URL が必須。分け方と公開のしかたは下の 3-3、作り方は `docs/notes/site.md` |
+| 紹介ページ・プライバシーポリシー・サポートのページ | 3つとも作る（日・英）。聞かずに、**Astro** で作って **`アプリ名.seventh-well.com`** に置く（iPhoneアプリだけ） | App Store に URL が必須。分け方と公開のしかたは下の 3-3、作り方は `docs/notes/site.md` |
 | ストアの画像 | 検索結果の画像と、見出し入りの5枚（日・英） | `docs/notes/store-slides.md` |
 | ウィジェット・フロート表示 | 要るかを聞く | `docs/notes/widget-clock.md`、`docs/notes/float-pip.md` |
 
@@ -88,6 +88,8 @@
 - iPhone しかないので、**作業ブランチの特定のファイルを変えて push すると動く**ようにすると便利（TwinKeys：`iOS/testflight-request.txt` に1行足すと TestFlight に送る）。
 
 ### 3-3. 紹介ページ・プライバシーポリシー・サポートのページ（Claude）
+
+**この節は、iPhoneアプリだけの決まりです。** MacやWindowsのアプリのページには当てはめません（例：matchback は GitHub Pages に置く）。
 
 - **アプリごとに `アプリ名.seventh-well.com` を作って、3つともそこに置く。**（例：`sotto.seventh-well.com`、`onsec.seventh-well.com`）
   `seventh-well.com/アプリ名/` のように公式サイトの下へ置いたり、GitHub Pages や `workers.dev` のアドレスを App Store に登録したりしない。
