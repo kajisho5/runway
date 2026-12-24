@@ -59,7 +59,7 @@
 | 著作権の表示 | © SEVENTHWELL | |
 | 問い合わせ先 | 持ち主に聞く | サポートのページとプライバシーポリシーに公開される。0 の決まりのとおり、ここには書かない |
 | 公開のしかた | 手動でリリース | 審査を通っても、持ち主が押すまで並ばない |
-| 紹介ページ・プライバシーポリシー・サポートのページ | 3つとも作る（日・英）。置き場所は聞かずに **`アプリ名.seventh-well.com`** | App Store に URL が必須。分け方と公開のしかたは下の 3-3 |
+| 紹介ページ・プライバシーポリシー・サポートのページ | 3つとも作る（日・英）。聞かずに、**Astro** で作って **`アプリ名.seventh-well.com`** に置く | App Store に URL が必須。分け方と公開のしかたは下の 3-3、作り方は `docs/notes/site.md` |
 | ストアの画像 | 検索結果の画像と、見出し入りの5枚（日・英） | `docs/notes/store-slides.md` |
 | ウィジェット・フロート表示 | 要るかを聞く | `docs/notes/widget-clock.md`、`docs/notes/float-pip.md` |
 
@@ -70,6 +70,7 @@
 | `docs/notes/widget-clock.md` | ウィジェットに秒まで動く時計を出す |
 | `docs/notes/float-pip.md` | ほかのアプリの上に小窓で出す（ピクチャ・イン・ピクチャ） |
 | `docs/notes/iphone-duo.md` | iPhone Duo の折り目をよける並べ方、CI での撮り方、App Store への画像の送り方 |
+| `docs/notes/site.md` | 紹介・サポート・プライバシーポリシーのサイト：何で作るか（Astro）、日本語と英語の分け方、入れる物、公開前の点検 |
 | `docs/notes/store-slides.md` | App Store の画像：作る順番、必要な大きさ、見せ方の決まり、作り方、公開したあとの出し分け |
 | `docs/notes/upload-errors.md` | Apple から「ビルドに問題があります」のメールが来たとき |
 
@@ -97,6 +98,7 @@
 | サポート（問い合わせ先・よくある質問） | サポート URL | `/support/` | `/en/support/` |
 | プライバシーポリシー | プライバシーポリシー URL | `/privacy/` | `/en/privacy/` |
 
+- **サイトは Astro で作る。** 日本語と英語の分け方、入れる物（リンクを貼ったときの画像、App Store の案内など）、公開前の点検は `docs/notes/site.md` にある。作る前に読む。
 - ページのファイルは、アプリのリポの `site/` に置く。公開は `kajisho5/tower` を使う：`projects/アプリ名.toml` に登録し（DNS の目印と、公開用の鍵）、アプリのリポから tower の `deploy-workers.yml` を呼ぶ。実物は tower の `projects/notecue.toml` と、NoteCue の `.github/workflows/deploy-site.yml`。
 - `listing.json` の `marketingUrl`・`supportUrl`・`privacyPolicyUrl` も、このアドレスにする（ひな形には TwinKeys のアドレスが入っているので書き換える）。
 - **アドレスを変えるときは、前のアドレスを消さずに、同じ中身の新しいページへ転送する。** App Store の登録と、配り終えたアプリの中のリンクは、前のアドレスのままだから。NoteCue と Sotto で実際にやっている。
