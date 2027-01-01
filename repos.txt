@@ -34,3 +34,4 @@ kajisho5/kamihikoki-yubin
 kajisho5/matchback
 kajisho5/coldreel
 kajisho5/ultra-feedback-Suppressor
+kajisho5/beauty-repo
