@@ -33,3 +33,4 @@ kajisho5/notecue
 kajisho5/kamihikoki-yubin
 kajisho5/matchback
 kajisho5/coldreel
+kajisho5/ultra-feedback-Suppressor
